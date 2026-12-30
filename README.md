@@ -1,0 +1,174 @@
+# dsh-acp-stream
+
+[简体中文](./README.zh-CN.md) · [Changes](./CHANGELOG.md) · [MIT](./LICENSE)
+
+Preview public assistant text over ACP v1 with the DeepSeek Harness CLI. The bundle calls the installed `@deepseek-ai/dsh-acp` plugin's `apply` function. The host retains control over requests, tools, one-shot approvals, cancellations, persistence and resume. No bundled runtime dependencies or install scripts.
+
+## Separate Desktop plugin
+
+Desktop uses **dsh-desktop-progress**. The two bundles ship independently and default to **native** narration. Use only the matching bundle in each profile. Desktop requires a verified DSH 0.4.0-rc.1 or 0.4.0-rc.2 host with its progress module, Chat projections and client module loader. Unrecognized builds keep the original behavior.
+
+In adaptive mode the official input dock shows the plugin version and a success label for up to 8 seconds when it first becomes visible. Hover for the verified DSH version. A failed host check keeps a fallback warning in the dock. Native mode is silent. If DSH skips the plugin before loading or the input dock is unavailable, no badge can appear. ACP logs a compatibility warning on fallback without inserting messages into the conversation.
+
+Build with `npm run pack:desktop -- <output-directory>`. Use a host plugin manager supporting local bundles and configure the enabled `dsh-desktop-progress` row, or use the local installation below. Choose one method. Electron owns the Desktop profile. Avoid reinitializing it through the CLI.
+
+For a local upgrade, change only the plugin directory in the existing entry and preserve its configuration. Keep a single registration per ID. Restore the previous directory path to roll back.
+
+For a fresh installation, extract the contents of the desktop tarball's package directory into `local-plugins/dsh-desktop-progress-0.9.0/` inside the Desktop profile. Append this entry to that profile's `cordis.patch.yml`, preserving existing entries. For a manager-installed bundle just override the existing row's mode.
+
+```yaml
+- insert:
+    - id: dsh-desktop-progress
+      name: ./local-plugins/dsh-desktop-progress-0.9.0/desktop-entry.mjs
+      config:
+        mode: adaptive
+```
+
+Restart Desktop and use a fresh session. Compact view, collapse on completion and final replies only work well together. To revert set `mode: native` and restart. To remove a local install, remove only its insert entry, restart and verify before removing its directory. For managed installs remove the override and use the manager to uninstall.
+
+Adaptive Desktop keeps DSH’s progress guidance intact. When the official Timeline planning section is active, DSH owns planning and reminders. The plugin adds no extra narration instructions. Otherwise an optional reminder can be offered at a natural step after a long pause or potential blocker. There is no required reply, tone or script. Custom sections, guest sessions and background work are left alone.
+
+A queued item is distinct from a steered message. After the official inbox confirms steering, its row shows receipt and the current wait reason. Local messages are tracked individually. Ambiguous rows are skipped. Inclusion confirms that the input entered the turn and expires within eight seconds. A running step is not interrupted. Use the host Stop control for cancellation.
+
+During a prolonged wait, the existing running line may show a short stage after eight seconds preparing a tool, ten seconds executing it, or twelve seconds without a visible output change. The clock starts when the UI observes a stage and resets on remount. An unknown stage stays neutral. A pending interaction or follow-up takes priority. No extra dock, timer text, model request, private reasoning or tool arguments are added. Verified UI builds only. If the native line is unavailable the hint is omitted.
+
+### Optional official Timeline
+
+Both packages work without Timeline. Enable the matching official experimental `@deepseek-ai/dsh-timeline` bundle separately in the intended profile. For an existing `timeline-experimental` entry these are optional overrides. Avoid duplicate registration.
+
+```yaml
+- id: timeline-experimental
+  config:
+    allowTodo: false
+    autoOpenSidebar: false
+    segmentedProgress: true
+    progressDecimals: 0
+    reminderIterations: 8
+    reportsEnabled: false
+```
+
+This uses segmented integer progress, keeps the sidebar closed on updates, replaces Todo and disables auxiliary reports. Eight is a per-profile example. Installing this plugin does not enable or configure Timeline. The reminder threshold counts agent iterations without a successful update. Progress reflects model-maintained tasks and can stay empty for simple requests. Changing our mode to native leaves independently enabled Timeline settings in place.
+
+In adaptive ACP, an active Timeline planning section also suppresses supplemental reminders on each request. Selecting a tree reuses up to eight recently confirmed snapshots from this turn. An unknown selection clears the previous plan. Successful foreground Timeline calls publish changed [ACP plans](https://agentclientprotocol.com/protocol/v1/agent-plan) after the official completion card. Each snapshot contains task titles, priorities and statuses. Paused or blocked tasks count as pending. Retired tasks are omitted. No history, notes or reports are copied into the plan. A client may ignore plans. The official tool output stays intact.
+
+Without active Timeline guidance, both surfaces check for useful updates at a natural next step after 30 seconds. After any tool batch lasting 12 seconds or three results since the latest public reply or turn start, the threshold drops to 20 seconds. A configured ACP `minIntervalMs` fixes the regular interval. An unreported potential blocker can trigger an immediate cue when both onBlocked and onError are enabled. Reminders preserve the full upstream instruction. They do not start an extra model request or limit spontaneous responses.
+
+Optional diagnostics are off by default. For adaptive mode set `diagnostics: true` beside Desktop `mode` or under ACP `progress` and restart. Look for `[dsh-progress]` on host stderr and in the Desktop renderer debug console. Each host turn or UI mount emits at most 64 fixed events with a surface, phase and relative durations. The plugin creates no log file. The host may retain logs. A checkpoint indicates guidance assembly. UI events indicate component state. Neither establishes user visibility or model compliance. Disable the option and restart to turn it off.
+
+The client uses Chat turn data to recognize an adjacent explicit continuation such as “continue” or “retry” with a completed text reply. While idle it offers a reversible disclosure for closed process groups from the preceding interrupted or failed turn. Status and public text remain visible. The display does not establish business success. Interleaved input, other tasks, expanded cards and unavailable markup can leave original cards visible. The presentation adapter depends on verified Chat markup. ACP client presentation is independent.
+
+Desktop integration needs a separately installed Playwright and Chromium. Set `PLAYWRIGHT_PATH` and `CHROMIUM_PATH` as needed. Pass the Desktop runtime directory containing node_modules. Use only trusted, locally built packages. The tests use an isolated profile and headless renderer.
+
+```sh
+npm run pack:desktop
+node test/check-package.mjs ./dsh-desktop-progress-0.9.0.tgz
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz native
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz adaptive
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz local
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz mismatch
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz timeline
+```
+
+## Install in a separate profile
+
+Use npm DSH `0.4.0-rc.1` or `0.4.0-rc.2`, Node.js `^24.22.3 || >=26.13.1`, host ACP SDK `1.4.0` and pnpm supported by DSH. Tested on Windows with a local synthetic provider. Desktop tests use an isolated Windows Desktop host and a headless renderer. Other operating systems remain unverified. Use trusted local clients and workspaces.
+
+Choose an unused profile name. Put the local tarball in your current directory. Keep configuration dumps private.
+
+```sh
+dsh --profile fish-stream --from-default-profile acp --dump-config
+dsh plugin --profile fish-stream add ./dsh-acp-stream-0.9.0.tgz
+dsh --profile fish-stream --dump-config
+```
+
+Check for one disabled stock ACP entry and one active `entry.mjs`. Configure the client to run `dsh --profile fish-stream`. For source development, use `dsh --profile fish-stream --patch ./cordis.patch.yml` on a clean ACP profile without the installed bundle.
+
+The bundle disables the stock ACP row and inserts a replacement with the same ID, startup dependency and stock model defaults. Later profile, home and command-line layers can configure `id: acp`. Earlier bundle overrides may be reset. Check the effective provider and model before use. A new profile starts from the official ACP template and does not clone your custom settings. Avoid mixing ACP replacements.
+
+## Disable or remove
+
+Set `DSH_ACP_STREAM=0` in the launch environment and reconnect for committed output only. Remove before upgrading DSH. DSH 0.4.0-rc.1 warns and skips an incompatible bundle before loading it. Other versions may behave differently. When the official ACP entry resolves, unrecognized ACP, agent loop or LLM builds and SDK version mismatches fall back to official behavior. Digests check compatibility only.
+
+```sh
+dsh plugin --profile fish-stream remove dsh-acp-stream
+dsh --profile fish-stream --dump-config
+```
+
+Profiles and session files remain in place. Switch the client back to its original profile if startup fails.
+
+## Optional progress guidance
+
+Default **native** keeps the host's current narration and still streams public text. To opt in, set `DSH_ACP_PROGRESS=adaptive` in the launcher's environment or configure the active ACP entry in the profile's `cordis.patch.yml`. The environment overrides the mode only. Reconnect after changes. Use a dedicated profile for interactive clients.
+
+**DSH replaces the entire config object.** Preserve the existing provider, model and any other options when adding `progress`. The values below are for the unmodified ACP template. One active entry is enough.
+
+```yaml
+- id: acp
+  config:
+    provider: deepseek-official
+    model: deepseek-v4-flash
+    progress:
+      mode: adaptive
+      beforeFirstTool: true
+      afterMilestone: true
+      onError: true
+      onRecovery: true
+      onBlocked: true
+      # minIntervalMs: 30000  # optional fixed interval
+      language: auto
+```
+
+| Mode | First tool | Default interval | Behavior |
+| --- | --- | ---: | --- |
+| native | host | — | No plugin guidance |
+| concise | off | 30 s | Major changes only |
+| adaptive | upstream | 30 or 20 s | Keep natural updates and measure gaps from real public text |
+| verbose | on | 0 s | A note for each meaningful tool group |
+
+The other four switches default to true. Use a nonnegative integer for `minIntervalMs` and `auto`, `zh` or `en` for `language`. Invalid settings or unsupported guidance modules disable this enhancement. Set `DSH_ACP_PROGRESS=native` to keep streaming without guidance. `DSH_ACP_STREAM=0` disables both.
+
+Adaptive keeps the full upstream instruction, including its opening suggestion. beforeFirstTool controls additional cues in concise and verbose modes. minIntervalMs controls supplemental checkpoints. Empty responses, tool calls and unanswered reminders do not reset the public-text clock. No style, format or length is imposed.
+
+Adaptive ACP attempts two standard tool_call_update title changes after about 12 and 60 seconds on a foreground card, using the original ID. Approval waits pause reminders. Terminal updates restore the title. Clients may ignore title changes or retain one if interrupted without a terminal update. Both supported DSH builds reject concurrent prompts in one session. Clients own queuing and cancellation. The plugin never resubmits, fabricates acceptance or appends timer text to a reply.
+
+ACP registers dsh-acp-stream:progress in the agent scope at the original section order and retires it after the turn. DSH persists guidance normally and input tokens may increase. Status updates add no model calls or private protocol extensions.
+
+The agent must claim the message ID observed at ACP admission. Unmatched messages are skipped. Autonomous turns receive no new prompts from this feature. An automated caller submitting an ordinary user prompt can look identical to a person. Use native for unattended, externally delivered or strict-output sessions. The model decides whether to narrate. The client decides how to display or fold messages.
+
+On resume, the loaded plugin uses the verified system prompt module to retire its previous section when inactive, including in native mode or with streaming disabled. History remains intact. Start a new session if the bundle is removed or skipped or the system prompt module is unverified.
+
+## Client compatibility
+
+Use this bundle with a supported DSH host and an ACP v1 client over stdio. The same transport serves local bots, project chats, editors and custom clients. It needs no client name, bot directory, external messaging command or vendor extension. The host owns [capability negotiation](https://agentclientprotocol.com/protocol/v1/initialization), tool calls and approvals. Host version checks still apply.
+
+- Consume public text from `session/update` → `agent_message_chunk`. Preserve event order within each session. Group chunks by `messageId` when available. A client that only appends text can show the words but loses message boundaries. Do not use a live ID to join historical records.
+- If the model writes a progress note before a tool, the client can display it during the turn. If it only calls tools, the plugin forwards the official tool events without inventing progress. The default mode adds no instructions. Optional guidance works without bot settings or external messaging tools.
+- An optional preference for interactive tasks is “Give a short public update before the first tool and at significant milestones. Continue working in the same turn. Report observed results only.” Keep unattended and external delivery policies separate.
+- The client suite uses real DSH with a simulated provider. It covers raw JSON-RPC with no client identity and SDK clients advertising file/terminal or form capabilities. These are protocol fixtures, not certifications of individual applications, rendering latency or model behavior.
+
+## Behavior and limits
+
+- Only successfully activated ACP agent and session instances qualify, including background turns. Track turns, steps, attempts, revisions and chunk indices. Ignore stale frames and defer on gaps.
+- Use the host's `BlockAssembler` for the first public text block. Queue the first delta immediately, coalesce subsequent writes over roughly 12 ms and cap previews at 131072 UTF-16 units per attempt. Defer images, later blocks and overflow to official conversion. A pending tool or assistant update can suppress the next preview. A failed background image conversion may delay the interruption notice until the next ordered update. A background conversion failure without a preview may leave committed-only output until a foreground prompt completes normally or the session reconnects.
+- A single queue serializes all output. Subtract only a locally written prefix of the first committed text block. A recoverable rejection leaves the missing text eligible at commit. A broken Web Stream terminates the connection. Notifications have no delivery acknowledgement or exactly-once guarantee.
+- The live UUID stays on the wire for that message's remaining chunks. The durable ID becomes available only at commit. This bundle leaves the log untouched. Official `session/resume` does not replay history. Discard temporary views before merging history from another source.
+- ACP v1 cannot generally retract output. A retried, rewritten or abandoned preview can leave text plus an interruption notice before a new message. Plain concatenating clients retain both. Use committed mode for strict consistency.
+- Only public text is previewed. Official thought updates may follow early text. The host handles tool start, completion, failure and one-shot decisions. No extra reasoning or argument deltas are sent.
+
+## Test from a source checkout
+
+```sh
+npm test
+node test/integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
+node test/clients.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
+npm pack --ignore-scripts
+node test/check-package.mjs
+node test/package.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.0.tgz
+node test/progress-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.0.tgz
+node test/timeline-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.0.tgz
+node test/wait-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
+```
+
+The integration suite creates temporary homes and drives real stdio JSON-RPC with a mock adapter. Before expanding version support, review host event order, content conversion and session contracts, update fingerprints and rerun the suite.
+
+Independent MIT project. [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) is copyright DeepSeek under MIT. See the [ACP prompt turn specification](https://agentclientprotocol.com/protocol/prompt-turn).

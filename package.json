@@ -1,0 +1,34 @@
+{
+  "name": "dsh-acp-stream",
+  "version": "0.9.0",
+  "description": "Live public text for DeepSeek Harness ACP using the host bridge",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "0.4.0-rc.1 || 0.4.0-rc.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "entry.mjs",
+    "bridge.mjs",
+    "timeline.mjs",
+    "live-text.mjs",
+    "progress.mjs",
+    "cordis.patch.yml",
+    "LICENSE",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "node --test live-text.test.mjs test/bridge.test.mjs test/progress.test.mjs test/adaptive.test.mjs test/desktop.test.mjs test/feedback.test.mjs test/continuity.test.mjs test/receipts.test.mjs test/compatibility.test.mjs test/quiet.test.mjs test/phase.test.mjs test/timeline.test.mjs",
+    "pack:desktop": "node test/pack-desktop.mjs",
+    "test:integration": "node test/integration.mjs",
+    "test:progress": "node test/progress-integration.mjs"
+  }
+}

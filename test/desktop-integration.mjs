@@ -1,0 +1,287 @@
+import { collectDiagnostics, checkedEvents } from './diagnostics.mjs'
+import assert from 'node:assert/strict'
+import { fork, execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { setTimeout as sleep } from 'node:timers/promises'
+
+// 测试依赖由调用方提供。不使用正在运行的 Electron、真实配置、历史或权限。
+const [runtime, archive, mode = 'adaptive'] = process.argv.slice(2)
+assert.ok(runtime && archive && ['native', 'adaptive', 'local', 'mismatch', 'timeline'].includes(mode))
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
+const root = mkdtempSync(join(tmpdir(), 'dsh-desktop-test-'))
+const home = join(root, 'home')
+const profile = join(home, 'profiles/desktop')
+const cwd = join(root, 'work')
+const plugin = join(profile, mode === 'local' ? 'local-plugins/progress' : 'node_modules/dsh-desktop-progress')
+const env = { USERPROFILE: root, HOME: root, DSH_HOME: home, TEMP: join(root, 'temp'), TMP: join(root, 'temp'),
+  APPDATA: join(root, 'roam'), LOCALAPPDATA: join(root, 'local'), CI: 'true', npm_config_offline: 'true' }
+for (const key of ['PATH', 'PATHEXT', 'SystemRoot', 'COMSPEC', 'WINDIR', 'ProgramFiles', 'ProgramFiles(x86)']) {
+  if (process.env[key]) env[key] = process.env[key]
+}
+
+function prepare() {
+  for (const dir of [plugin, cwd, env.TEMP, env.APPDATA, env.LOCALAPPDATA]) mkdirSync(dir, { recursive: true })
+  execFileSync('tar', ['-xzf', resolve(archive), '--strip-components', '1', '-C', plugin], { windowsHide: true })
+  if (mode === 'mismatch') {
+    // 只破坏隔离副本中的预期摘要，保留官方库以及模式选择。
+    const entry = join(plugin, 'desktop-entry.mjs')
+    writeFileSync(entry, readFileSync(entry, 'utf8').replace(/[a-f0-9]{64}/g, '0'.repeat(64)))
+  }
+  const bundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host']
+  if (mode === 'timeline') bundles.push('@deepseek-ai/dsh-timeline')
+  if (mode !== 'local') bundles.push('dsh-desktop-progress')
+  writeFileSync(join(profile, 'package.json'), JSON.stringify({ private: true, dsh: { profile: { bundles } } }))
+  writeFileSync(join(profile, 'cordis.yml'), '[]\n')
+  const rows = ['product-analytics', 'desktop-product-telemetry', 'hmr', 'session-title-llm',
+    'session-telemetry-otel', 'remote-config'].map(id => ({ id, disabled: true }))
+  rows.push({ id: 'ui-chat', config: { transcriptView: 'compact', foldedReplies: 'final' } },
+    { id: 'ui-settings-account', config: { version: 1, step: 'done', purpose: 'development' } },
+    { id: 'agent-default-model', config: { provider: 'offline', model: 'mock' } },
+    { insert: [{ id: 'mock', name: new URL('./mock.mjs', import.meta.url).href },
+      { id: 'session-test', name: new URL('./desktop-fixture.mjs', import.meta.url).href }] })
+  if (mode === 'local') rows.push({ insert: [{ id: 'dsh-desktop-progress',
+    name: './local-plugins/progress/desktop-entry.mjs', config: { mode: 'adaptive' } }] })
+  if (mode === 'mismatch') rows.push({ id: 'dsh-desktop-progress', config: { mode: 'adaptive' } })
+  if (mode === 'timeline') rows.push({ id: 'dsh-desktop-progress', config: { mode: 'adaptive' } },
+    { id: 'timeline-experimental', config: { allowTodo: false, segmentedProgress: true, progressDecimals: 0, reminderIterations: 8, reportsEnabled: false, autoOpenSidebar: false } })
+  if (mode === 'adaptive') rows.push({ id: 'dsh-desktop-progress', config: { mode, diagnostics: true } })
+  writeFileSync(join(profile, 'cordis.patch.yml'), JSON.stringify(rows, null, 2))
+}
+
+const secret = randomBytes(32).toString('base64url')
+const guidance = []
+let child, browser
+try {
+  prepare()
+  // 归档版必须用应用随附的 Electron 子进程解析 asar，使用新建的临时 profile。
+  const executable = process.env.DSH_TEST_ELECTRON
+  if (executable) env.ELECTRON_RUN_AS_NODE = '1'
+  child = fork(resolve(runtime, 'node_modules/@deepseek-ai/dsh-desktop-host/lib/index.js'),
+    [resolve(runtime), profile, ''], { cwd, execPath: executable || process.execPath, execArgv: ['--expose-internals'], env, windowsHide: true, silent: true })
+  child.stdout.resume()
+  const hostTrace = collectDiagnostics(child.stderr)
+  const uiTrace = []
+  const boot = await new Promise((ok, fail) => {
+    const timer = setTimeout(() => fail(Error('Desktop startup timed out')), 90000)
+    child.on('message', m => {
+      if (m.type === 'starting') child.send({ type: 'desktop-auth', secret })
+      if (m.type === 'test-guidance') guidance.push(m)
+      if (m.type === 'ready') { clearTimeout(timer); ok(m) }
+      if (m.type === 'fatal') { clearTimeout(timer); fail(Error('Desktop startup failed')) }
+    })
+    child.once('exit', () => { clearTimeout(timer); fail(Error('Desktop exited before startup')) })
+  })
+  assert.ok(JSON.stringify(boot.injections).includes('dsh-desktop-progress'))
+  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH })
+  const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1360, height: 920 } })
+  await context.addCookies([{ name: 'dsh-desktop-session', value: secret, url: boot.url, httpOnly: true, sameSite: 'Strict' }])
+  await context.route('**/*', route => route.request().url().startsWith(boot.url) ? route.continue() : route.abort())
+  const page = await context.newPage()
+  let slotFailed = false
+  page.on('console', m => {
+    if (/slot entry crashed/i.test(m.text())) slotFailed = true
+    if (m.text().startsWith('[dsh-progress] ')) uiTrace.push(m.text())
+  })
+  const button = name => page.getByRole('button', { name, exact: true })
+  const field = page.locator('[contenteditable=true]:visible').last()
+  page.on('pageerror', e => console.error('pageerror', e.message.slice(0, 200)))
+  await page.addInitScript(() => {
+    window.unexpectedActivity = false
+    window.stageSeen = false
+    new MutationObserver(() => { window.stageSeen = true }).observe(document, {
+      attributes: true, subtree: true, attributeFilter: ['data-dsh-stage'],
+    })
+    new MutationObserver(records => {
+      for (const record of records) for (const el of record.addedNodes) {
+        if (el.nodeType === 1 && (el.matches('[data-dsh-activity]') || el.querySelector('[data-dsh-activity]'))) {
+          window.unexpectedActivity = true
+        }
+      }
+    }).observe(document, { subtree: true, childList: true })
+  })
+  await page.goto(boot.url)
+  await field.waitFor()
+  if (mode === 'adaptive') {
+    // 首次使用者可能阅读说明很久。遮罩消失前不能耗尽整段启用提示时间。
+    await button('继续').waitFor()
+    await page.waitForTimeout(8500)
+  }
+  await button('继续').click()
+  await button('继续').waitFor({ state: 'hidden' })
+  await page.waitForTimeout(350)
+  const send = async text => {
+    await field.click()
+    await field.pressSequentially(text, { delay: 30 })
+    await button('发送消息').click()
+  }
+  const compatibility = page.locator('[data-dsh-compatibility]')
+  if (mode === 'native') assert.equal(await compatibility.count(), 0)
+  else {
+    await compatibility.waitFor({ timeout: 7000 })
+    // 官方输入区是纵向弹性容器。元素即使可见，文字仍可能被挤成一条线。
+    const readable = el => el.getBoundingClientRect().height + 1 >= parseFloat(getComputedStyle(el).lineHeight)
+      && el.scrollWidth <= el.clientWidth + 1
+    assert.ok(await compatibility.evaluate(readable), 'compatibility text clipped')
+    console.log('compatibility', await compatibility.innerText(), await compatibility.getAttribute('title'))
+    assert.equal(await compatibility.getAttribute('data-dsh-compatibility'), mode === 'mismatch' ? 'native' : 'ready')
+    if (process.env.DSH_TEST_CAPTURE) await page.screenshot({ path: join(process.env.DSH_TEST_CAPTURE, mode + '-compat.png') })
+    if (mode === 'mismatch') {
+      await send('slow')
+      await page.getByText('slow-done', { exact: true }).first().waitFor()
+      assert.equal(await page.locator('[data-dsh-activity],[data-dsh-receipt],[data-dsh-stage]').count(), 0)
+      assert.ok(await compatibility.isVisible())
+      assert.ok(await compatibility.evaluate(readable), 'fallback text clipped')
+      console.log('Unverified host, native completion with persistent warning OK')
+    } else {
+      await compatibility.waitFor({ state: 'detached', timeout: 10500 })
+    }
+  }
+  if (mode === 'timeline') {
+    await send('timeline-clock')
+    await page.getByText('checkpoint-8', { exact: true }).first().waitFor({ timeout: 40000 })
+    await page.locator('button[data-turn-process="1"]').waitFor()
+    await send('timeline-test')
+    await page.getByText('样本正确', { exact: true }).first().waitFor()
+    await page.waitForTimeout(500)
+    console.log('official clock step 8, progress', await page.locator('.timeline-dock-percent').allTextContents())
+    if (process.env.DSH_TEST_CAPTURE) await page.screenshot({ path: join(process.env.DSH_TEST_CAPTURE, 'timeline-clock.png') })
+    await page.locator('.timeline-dock-percent').filter({ hasText: '100%' }).first().waitFor()
+    assert.equal(await page.locator('.timeline-panel,[data-dsh-stage],[data-dsh-receipt]').count(), 0)
+    console.log('Desktop Timeline step 8 and 100% verified')
+  } else if (mode !== 'mismatch') {
+    await send('allow')
+    await button('允许一次').waitFor()
+    if (mode === 'adaptive') {
+      await page.waitForTimeout(12500)
+      assert.equal(await page.evaluate(() => window.stageSeen), false)
+    }
+    // 审批卡会接管输入区并隐藏底栏。验证原生按钮可见、插件已退出工具等待。
+    assert.ok(await button('允许一次').isVisible())
+    assert.equal(await page.locator('[data-dsh-stage]').count(), 0)
+    assert.ok(guidance.some(e => e.stock && !e.suppressed))
+    child.send({ type: 'cancel-fixture' })
+    await button('已停止').waitFor()
+    await send('continue')
+    await page.locator('button[data-turn-process="2"]').waitFor()
+    await page.getByText('continue-ABC', { exact: true }).first().waitFor()
+    const groups = page.locator('[data-step-process][data-chat-turn="1"]')
+    const toggle = page.locator('[data-dsh-recovery="1"]')
+    assert.ok(await groups.count() > 0)
+    if (mode !== 'native') {
+      await toggle.waitFor()
+      assert.ok(await groups.first().isHidden())
+      await toggle.click()
+      assert.ok(await groups.first().isVisible())
+      const card = groups.first().locator('button[data-process-activity]').first()
+      await card.click()
+      await toggle.click()
+      assert.equal(await card.getAttribute('aria-expanded'), 'true')
+      assert.ok(await groups.first().isVisible())
+      await card.click()
+      await groups.first().waitFor({ state: 'hidden' })
+    } else {
+      assert.equal(await toggle.count(), 0)
+      assert.ok(await groups.first().isVisible())
+    }
+    assert.ok(await button('已停止').isVisible())
+    assert.ok(await page.getByText('before-tool', { exact: true }).first().isVisible())
+    await send('slow')
+    const status = page.locator('[data-dsh-activity]')
+    const stage = page.locator('[data-dsh-stage]')
+    await page.waitForTimeout(11600)
+    if (mode === 'native') {
+      assert.equal(await status.count(), 0)
+      assert.equal(await stage.count(), 0)
+      await page.getByText('slow-done', { exact: true }).first().waitFor()
+    } else {
+      assert.equal(await status.count(), 0)
+      await stage.waitFor({ timeout: 2300 })
+      assert.equal(await stage.getAttribute('data-dsh-stage'), '等待工具返回')
+      assert.ok(await stage.evaluate(el => el.closest('[data-chat-running]') &&
+        getComputedStyle(el, '::after').content === JSON.stringify('等待工具返回') && el.scrollWidth <= el.clientWidth + 1))
+      const receipts = label => page.locator('[data-dsh-receipt="' + label + '"]')
+      if (process.env.DSH_TEST_CAPTURE) await page.screenshot({ path: join(process.env.DSH_TEST_CAPTURE, mode + '-wait.png') })
+      child.send({ type: 'queue-fixture' })
+      await receipts('已排队').first().waitFor({ timeout: 4000 })
+      child.send({ type: 'steer-fixture' })
+      await receipts('已收到插话 · 等待工具返回').first().waitFor({ timeout: 2500 })
+      await page.setViewportSize({ width: 940, height: 820 })
+      child.send({ type: 'queue-fixture' })
+      await receipts('已排队').first().waitFor({ timeout: 2000 })
+      const queuedRow = receipts('已排队').first()
+      assert.ok(await queuedRow.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+      if (process.env.DSH_TEST_CAPTURE) await page.screenshot({ path: join(process.env.DSH_TEST_CAPTURE, mode + '-mixed.png') })
+      child.send({ type: 'steer-fixture' })
+      await receipts('已收到插话 · 等待工具返回').nth(1).waitFor({ timeout: 3000 })
+      assert.equal(await stage.count(), 0)
+      console.log('two separate pending receipts, no footer')
+      if (process.env.DSH_TEST_CAPTURE) await page.screenshot({ path: join(process.env.DSH_TEST_CAPTURE, mode + '-steer.png') })
+      await page.setViewportSize({ width: 1360, height: 920 })
+      await receipts('已纳入本轮').nth(1).waitFor({ timeout: 16500 })
+      assert.equal(await receipts('已收到插话 · 等待工具返回').count(), 0)
+      // 验证伪元素确实渲染，不把标记属性的存在误当成屏幕可见。
+      assert.deepEqual(await receipts('已纳入本轮').evaluateAll(rows => rows.map(row =>
+        getComputedStyle(row, '::after').content)), ['"已纳入本轮"', '"已纳入本轮"'])
+      if (process.env.DSH_TEST_CAPTURE) await page.screenshot({ path: join(process.env.DSH_TEST_CAPTURE, mode + '-included.png') })
+      await page.waitForTimeout(5200)
+      assert.equal(await receipts('已纳入本轮').count(), 2)
+      await receipts('已纳入本轮').first().waitFor({ state: 'detached', timeout: 5200 })
+      assert.equal(await status.count(), 0)
+      console.log('included receipts expired before turn end')
+      if (process.env.DSH_TEST_CAPTURE) await page.screenshot({ path: join(process.env.DSH_TEST_CAPTURE, mode + '-paused.png') })
+      await stage.waitFor({ timeout: 16500 })
+      assert.equal(await stage.getAttribute('data-dsh-stage'), '等待后续输出')
+      if (process.env.DSH_TEST_CAPTURE) await page.screenshot({ path: join(process.env.DSH_TEST_CAPTURE, mode + '-pause-phase.png') })
+      await page.getByText('follow-done', { exact: true }).first().waitFor()
+      await stage.waitFor({ state: 'detached' })
+      assert.equal(await page.locator('[data-turn-process="4"]').count(), 0)
+    }
+    assert.equal(await page.locator('[data-dsh-receipt]').count(), 0)
+    const beforeFailure = guidance.length
+    await send('blocked')
+    await page.getByText('blocked-done', { exact: true }).first().waitFor()
+    const failure = guidance.slice(beforeFailure)
+    if (mode === 'native') assert.ok(!failure.some(e => e.blocked))
+    else assert.ok(failure.some(e => e.stock && e.blocked))
+    assert.ok(!guidance.some(e => e.suppressed))
+    await send('prepare')
+    assert.equal(await status.count(), 0)
+    if (mode !== 'native') {
+      await stage.waitFor({ timeout: 10800 })
+      assert.equal(await stage.getAttribute('data-dsh-stage'), '准备调用工具')
+    }
+    await page.getByText('prepared-done', { exact: true }).first().waitFor({ timeout: 41000 })
+    await stage.waitFor({ state: 'detached' })
+    if (mode === 'adaptive') {
+      assert.ok(checkedEvents(hostTrace, 'host').includes('checkpoint'), 'missing actual checkpoint')
+      const visible = checkedEvents(uiTrace, 'ui')
+      for (const event of ['queued', 'steering', 'included', 'end']) {
+        assert.ok(visible.includes(event), 'missing UI event ' + event)
+      }
+    } else {
+      assert.equal(uiTrace.length, 0)
+      assert.equal(hostTrace.length, 0)
+    }
+    console.log('Desktop', mode, 'no activity footer and diagnostic policy OK')
+    console.log('Desktop', mode, 'long call and inbox OK')
+    console.log('Desktop', mode, 'approval, cancellation, continued reply and disclosure OK')
+    assert.equal(await compatibility.count(), 0)
+  }
+  assert.equal(await page.evaluate(() => window.unexpectedActivity), false)
+  if (mode === 'native' || mode === 'mismatch') assert.equal(await page.evaluate(() => window.stageSeen), false)
+  assert.equal(slotFailed, false)
+} finally {
+  await browser?.close()
+  if (child && child.exitCode === null) {
+    const done = once(child, 'exit')
+    if (child.connected) child.send({ type: 'shutdown' })
+    await Promise.race([done, sleep(6500, null, { ref: false })])
+    if (child.exitCode === null) { child.kill(); await done }
+  }
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
+}

@@ -1,0 +1,9 @@
+- id: acp
+  disabled: true
+- insert:
+    - id: acp
+      name: ./entry.mjs
+      inject: [acpAppStartup]
+      config:
+        provider: deepseek-official
+        model: deepseek-v4-flash
