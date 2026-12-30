@@ -2,7 +2,7 @@
 
 [English](./README.md) · [桌面效果实录](./docs/README.md) · [变更记录](./CHANGELOG.md) · [MIT](./LICENSE)
 
-工具还在运行，刚发的两条补充要求都进了这一轮吗？DSH Live 让你在 DeepSeek Harness 桌面端直接看每条插话的状态，也能让 ACP 客户端提前显示公开正文。这是独立社区项目，支持 DSH **0.4.0-rc.1** 和 **0.4.0-rc.2**。
+工具还在运行，刚发的两条补充要求都进了这一轮吗？DSH Live 让你在 DeepSeek Harness 桌面端直接看每条插话的状态，也能让 ACP 客户端提前显示公开正文。这是独立社区项目，ACP 支持 DSH **0.4.0-rc.1** 和 **0.4.0-rc.2**，桌面实测覆盖 Windows 官方 rc.2。
 
 | 使用场景 | 安装包 | 能看到什么 |
 | --- | --- | --- |
@@ -24,33 +24,37 @@ npm run pack:desktop
 npm pack --ignore-scripts
 ```
 
-第一条生成桌面包 `dsh-desktop-progress-0.9.0.tgz`，第二条生成 ACP 包 `dsh-acp-stream-0.9.0.tgz`。每个 profile 只装对应的包。截图与贡献指南位于源码仓库，压缩包内保留安装说明和运行文件。
+第一条生成桌面包 `dsh-desktop-progress-0.9.1.tgz`，第二条生成 ACP 包 `dsh-acp-stream-0.9.1.tgz`。每个 profile 只装对应的包。压缩包内保留安装说明、模拟演示和运行文件。
 
 ## 适用范围
 
-支持 npm 版 DSH `0.4.0-rc.1` 和 `0.4.0-rc.2`，Node.js `^24.22.3 || >=26.13.1`，宿主自带 ACP SDK `1.4.0`。安装需要 DSH 支持的 pnpm。已在 Windows 上用真实 DSH 与离线模型验收。桌面验收使用隔离的 Windows 官方桌面宿主和无头渲染器。未验证 macOS 和 Linux。只在受信任的本机 ACP 客户端和工作区中使用。
+支持 npm 版 DSH `0.4.0-rc.1` 和 `0.4.0-rc.2`，Node.js `^24.22.3 || >=26.13.1`，宿主自带 ACP SDK `1.4.0`。安装需要 DSH 支持的 pnpm。Windows 和 Ubuntu 已用真实 DSH CLI 与模拟提供方验收两个版本。桌面另在 Windows 官方 rc.2 隔离宿主和无头渲染器验收。只在受信任的本机 ACP 客户端和工作区中使用。
 
 ## 桌面端独立插件
 
-桌面应用使用独立的 `dsh-desktop-progress`，不替换 ACP 或官方客户端。两个包默认 **native**。只给需要的 profile 安装对应包。桌面包支持 DSH 0.4.0-rc.1 和 0.4.0-rc.2，依赖宿主的默认进度模块、Chat 会话投影和客户端模块加载器。启动时核对宿主，未识别的组合保留原生行为。只在信任的本地环境使用。
+桌面应用使用独立的 `dsh-desktop-progress`，不替换 ACP 或官方客户端。两个包默认 **native**。只给需要的 profile 安装对应包。桌面已验证官方 Windows rc.2。Windows rc.1 Electron 端到端测试待补，Linux 和 macOS 桌面待验证。启动时按已知构建校验，能加载但不匹配的组合回退原生。只在信任的本地环境使用。
 
 自适应模式下，官方输入区首次可见时显示插件版本和启用状态，最多持续 8 秒。悬停可查看已核验的 DSH 版本。宿主校验失败时，输入区持续提示已回退原生。原生模式不显示提示。若 DSH 在加载前就跳过插件或输入区不可用，提示也无法显示。ACP 回退时写入兼容性警告日志，不向对话中插入提示。
 
-在源码目录执行 `npm run pack:desktop -- <输出目录>`。可以使用支持本地包的宿主插件管理器安装并启用该 bundle，然后在该 profile 的 `cordis.patch.yml` 添加 `id: dsh-desktop-progress` 的配置覆盖。也可只使用以下本地方式，二者选一。桌面 profile 由 Electron 管理，切勿用 CLI 重新初始化。
+### 在 Windows 桌面 rc.2 安装
 
-将本地桌面压缩包的 package 目录内容解到桌面 profile 中的 `local-plugins/dsh-desktop-progress-0.9.0/`，把下面的数组项追加到该 profile 的用户补丁，保留其他设置。单独使用 bundle 时无需 insert，只需在原条目上设置 mode。
+1. 生成桌面包，在应用的「关于」中确认 DSH 为 `0.4.0-rc.2`。退出桌面客户端后再编辑 profile。
+2. 找到桌面客户端实际运行的 profile。如果桌面启动环境指定了 `DSH_HOME`，就进入该目录，否则 Windows 默认在 `%USERPROFILE%` 下的 `.dsh` 目录。依次打开 `profiles` 和 `desktop`。确认是当前 profile，并在本机保存一份原 `cordis.patch.yml`。Electron 的应用设置另有存放位置。请勿共享 profile 或配置副本。
+3. 在 profile 中创建 `local-plugins/dsh-desktop-progress-0.9.1/`，将压缩包中 `package` 下的内容解到这里，确保 `desktop-entry.mjs` 直接位于该版本目录内。将下面一项追加到现有 YAML 列表。现有内容为 `[]` 时，用下面这一项替换空列表。
 
 ```yaml
 - insert:
     - id: dsh-desktop-progress
-      name: ./local-plugins/dsh-desktop-progress-0.9.0/desktop-entry.mjs
+      name: ./local-plugins/dsh-desktop-progress-0.9.1/desktop-entry.mjs
       config:
         mode: adaptive
 ```
 
-本地方式升级时，只替换已有同名条目的插件目录路径，保留配置。请勿重复添加同一 ID。回退时恢复原路径。
+4. 重启桌面客户端并开一个新会话。自适应模式下，输入区会短暂显示插件版本和兼容状态。先在新会话确认消息和运行状态，再回到日常工作。
 
-重启桌面应用，新建会话确认。推荐官方“简洁、回答结束后、仅最终回答”组合。切回原生可改为 `mode: native` 并重启。卸载本地方式时只移除本插件的插入项，重启确认后移除对应的本地包目录。用管理器安装时先移除配置覆盖，再由管理器卸载。
+从 0.9.0 升级时保留两个版本的目录，退出桌面之后只改原有插件条目的路径，保留模式与其他设置，同一 ID 只留一条。重启核对版本。回退时恢复上一个可用路径，再重启。改为 `mode: native` 可以停用自适应模式。卸载时只移除本插件插入项并重启，保留 profile 和会话文件。若应用启动失败，可移除新条目，或在其他设置没有变化时恢复原补丁副本。
+
+当前验收覆盖上述手工入口。桌面插件管理器的安装路径待验证。桌面 profile 由 Electron 管理，避免用 CLI 初始化它。官方「简洁」「仅最终回答」等显示选项可以单独配置。
 
 自适应模式完整保留官方进度指引。检测到官方时间线的规划段时，桌面端把规划和提醒交给官方，不叠加交流提示。缺少时间线时，在沉默较久且已收到工具结果或遇到阻塞等情况下，下一步可追加可选提醒。没有强制正文、语气模板或发言上限。自定义段、访客和后台任务不追加引导。
 
@@ -75,7 +79,7 @@ npm pack --ignore-scripts
 
 这组设置用时间线接替 Todo，展示分段整数百分比，不自动打开侧栏，不另行生成报告。8 步是按需选择的示例，安装本插件不会自动启用或配置时间线。提醒阈值按连续未成功更新的智能体迭代次数计算。进度由模型维护任务，简单问题可能没有时间线。切回原生模式不会改变单独启用的时间线设置。
 
-ACP 自适应模式同样按每次请求实际生效的规划段让出提醒。选回已有的树时，仅复用本轮最近确认的最多八份树快照，未知树清空旧计划。前台时间线工具调用成功且官方完成卡已发出时，有变化才发完整的 [ACP 计划](https://agentclientprotocol.com/protocol/v1/agent-plan)。计划只含标题、优先级和状态，暂停与阻塞映射为待处理，退役任务省略，不另传备注、历史或报告。原生工具输出不变。客户端可以不展示计划。
+ACP 自适应模式同样按每次请求实际生效的规划段让出提醒。选回已有的树时，仅复用本轮最近确认的最多八份树快照，未知树清空旧计划。前台时间线工具调用成功且官方完成卡已发出时，有变化才发完整的 [ACP 计划](https://agentclientprotocol.com/protocol/v1/agent-plan)。计划只含标题、优先级和状态，暂停与阻塞映射为待处理，退役任务省略，不另传备注、历史字段或报告。当前树快照可能含同一会话较早建立的任务标题。原生工具输出不变。客户端可以不展示计划。
 
 未接管提醒的情况下，桌面和 ACP 共用以下提醒策略。默认间隔 30 秒。若自上次公开正文（或开轮）以来，任一批工具从首次调用到收到结果已达 12 秒，或累计已有至少 3 项工具结果，下一模型步骤可按 20 秒检查。只影响补充提醒，保留完整官方原文和所有自然发言。无新模型步骤时不会单独唤起模型。显式设置 ACP 的 `minIntervalMs` 会固定常规检查间隔。若 onError 与 onBlocked 均开启，尚未报告的潜在阻塞可以立即提醒。
 
@@ -83,25 +87,26 @@ ACP 自适应模式同样按每次请求实际生效的规划段让出提醒。�
 
 桌面展示读取官方 Chat 的轮次、续做输入及最终答复状态。仅对中断或失败后紧接着的“继续”“重试”等短指令且正常产生最终文字的情况，合并显示先前已收起的过程组，保留停止状态、原始正文和展开按钮。它只在会话空闲且原生卡片挂载时调整显示，不判断业务是否真正修好，不修改会话历史。插话、其他任务、展开中的步骤、标记缺失或未知界面可能仍显示原卡片。桌面 DOM 适配限已校验版本，其他 ACP 客户端保持各自的界面。
 
-桌面集成测试由环境提供 Playwright 和 Chromium，可设置 `PLAYWRIGHT_PATH`、`CHROMIUM_PATH`。首个参数是包含 node_modules 的官方桌面运行时目录。只使用自己构建且已校验的包。测试在隔离的新配置和无头渲染器中运行。
+桌面集成测试由环境提供 Playwright 和 Chromium，可设置 `PLAYWRIGHT_PATH`、`CHROMIUM_PATH`。首个参数是包含 node_modules 的官方桌面运行时目录。只使用自己构建且已校验的包。测试在隔离的新配置和无头渲染器中运行。官方 Windows 安装包需将 `DSH_TEST_ELECTRON` 指向已安装的桌面应用可执行文件，运行时参数使用安装目录下的 `resources/app.asar/dsh`。测试以 Node 模式调用随附的 Electron 解析归档，并使用无头渲染器。
 
 ```sh
 npm run pack:desktop
-node test/check-package.mjs ./dsh-desktop-progress-0.9.0.tgz
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz native
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz adaptive
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz local
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz mismatch
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz timeline
+node test/check-package.mjs ./dsh-desktop-progress-0.9.1.tgz
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz native
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz adaptive
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz local
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz mismatch
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz timeline
+node test/desktop-integration.mjs "<桌面运行时>" ./dsh-desktop-progress-0.9.1.tgz lifecycle "<桌面0.9.0包>"
 ```
 
 ## 独立安装
 
-先把 `dsh-acp-stream-0.9.0.tgz` 放在当前目录。选一个未使用的 profile 名，下面用 `fish-stream`。第一条命令从官方 ACP 模板初始化，不会复制其他 profile 的定制模型、插件或账号设置。需要自定义模型时在独立 profile 的 `id: acp` 上指定完整配置。检查生效配置时不要把输出公开。
+先把 `dsh-acp-stream-0.9.1.tgz` 放在当前目录。选一个未使用的 profile 名，下面用 `fish-stream`。第一条命令从官方 ACP 模板初始化，不会复制其他 profile 的定制模型、插件或账号设置。需要自定义模型时在独立 profile 的 `id: acp` 上指定完整配置。检查生效配置时不要把输出公开。
 
 ```sh
 dsh --profile fish-stream --from-default-profile acp --dump-config
-dsh plugin --profile fish-stream add ./dsh-acp-stream-0.9.0.tgz
+dsh plugin --profile fish-stream add ./dsh-acp-stream-0.9.1.tgz
 dsh --profile fish-stream --dump-config
 ```
 
@@ -187,10 +192,10 @@ ACP 按官方顺序在当前智能体作用域注册 dsh-acp-stream:progress，�
 node test/integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
 node test/clients.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
 npm pack --ignore-scripts
-node test/check-package.mjs
-node test/package.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.0.tgz
-node test/progress-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.0.tgz
-node test/timeline-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.0.tgz
+node test/check-package.mjs ./dsh-acp-stream-0.9.1.tgz
+node test/package.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.1.tgz
+node test/progress-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.1.tgz
+node test/timeline-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.1.tgz
 node test/wait-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
 ```
 

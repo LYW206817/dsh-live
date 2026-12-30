@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { browserSource } from './desktop-source.mjs'
@@ -18,8 +18,10 @@ const manifest = {
     client: { platform: 'web', inject: ['@deepseek-ai/dsh-client-ui-chat'] } },
 }
 try {
+  mkdirSync(join(root, 'docs/images'), { recursive: true })
   for (const file of ['desktop-entry.mjs', 'desktop.mjs', 'desktop.patch.yml', 'recovery.mjs', 'progress.mjs',
-    'README.md', 'README.zh-CN.md', 'LICENSE', 'CHANGELOG.md']) copyFileSync(src(file), join(root, file))
+    'README.md', 'README.zh-CN.md', 'LICENSE', 'CHANGELOG.md', 'docs/README.md',
+    'docs/images/waiting.png', 'docs/images/steered.png', 'docs/images/included.png']) copyFileSync(src(file), join(root, file))
   writeFileSync(join(root, 'package.json'), JSON.stringify(manifest, null, 2) + '\n')
   writeFileSync(join(root, 'client.js'), browserSource)
   if (!process.env.npm_execpath) throw Error('Use npm run pack:desktop -- <output directory>')

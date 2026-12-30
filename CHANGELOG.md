@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1 · Unreleased
+
+- Clear the previous ACP checklist when a later turn selects a Timeline tree without a current-turn snapshot, including after session resume. Deduplicate on the last successful write for that ACP session.
+- Check bundle identity and version from the archive manifest, include the walkthrough assets in both bundles, and scan the checkout in CI.
+- Record the Windows rc.2 manual install, upgrade and rollback path. Mark Desktop rc.1 end-to-end coverage as pending. ACP coverage retains both CLI versions.
+
 ## 0.9.0 · 2026-12-30
 
 - Distinguish queued, steered and included inputs. Show the current wait reason beside each confirmed follow-up.

@@ -2,7 +2,7 @@
 
 [简体中文](./README.zh-CN.md) · [Desktop walkthrough](./docs/README.md) · [Changes](./CHANGELOG.md) · [MIT](./LICENSE)
 
-See what DeepSeek Harness is waiting for, check whether a follow-up reached the current turn, or read public text as it arrives in an ACP client. DSH Live is an independent community project for DSH **0.4.0-rc.1** and **0.4.0-rc.2**.
+See what DeepSeek Harness is waiting for, check whether a follow-up reached the current turn, or read public text as it arrives in an ACP client. DSH Live is an independent community project for ACP on DSH **0.4.0-rc.1** and **0.4.0-rc.2**, plus Desktop on verified Windows rc.2.
 
 | Where you work | Bundle | What you get |
 | --- | --- | --- |
@@ -24,29 +24,33 @@ npm run pack:desktop
 npm pack --ignore-scripts
 ```
 
-The first command produces `dsh-desktop-progress-0.9.0.tgz` and the second produces `dsh-acp-stream-0.9.0.tgz`. Install only the matching bundle in each profile. The walkthrough and contribution guide live in the repository. The archives contain the installation instructions and runtime files.
+The first command produces `dsh-desktop-progress-0.9.1.tgz` and the second produces `dsh-acp-stream-0.9.1.tgz`. Install only the matching bundle in each profile. The archives contain installation instructions, a synthetic walkthrough and runtime files.
 
 ## Separate Desktop plugin
 
-Desktop uses **dsh-desktop-progress**. The two bundles ship independently and default to **native** narration. Use only the matching bundle in each profile. Desktop requires a verified DSH 0.4.0-rc.1 or 0.4.0-rc.2 host with its progress module, Chat projections and client module loader. Unrecognized builds keep the original behavior.
+Desktop uses **dsh-desktop-progress**. The two bundles ship independently and default to **native** narration. Use only the matching bundle in each profile. The verified Desktop target is the official Windows rc.2 build. Windows rc.1 Electron remains pending end-to-end verification. Linux and macOS Desktop are also pending. Compatibility checks use each known host build, with native behavior for a loadable but unrecognized combination.
 
 In adaptive mode the official input dock shows the plugin version and a success label for up to 8 seconds when it first becomes visible. Hover for the verified DSH version. A failed host check keeps a fallback warning in the dock. Native mode is silent. If DSH skips the plugin before loading or the input dock is unavailable, no badge can appear. ACP logs a compatibility warning on fallback without inserting messages into the conversation.
 
-Build with `npm run pack:desktop -- <output-directory>`. Use a host plugin manager supporting local bundles and configure the enabled `dsh-desktop-progress` row, or use the local installation below. Choose one method. Electron owns the Desktop profile. Avoid reinitializing it through the CLI.
+### Install on Windows Desktop rc.2
 
-For a local upgrade, change only the plugin directory in the existing entry and preserve its configuration. Keep a single registration per ID. Restore the previous directory path to roll back.
-
-For a fresh installation, extract the contents of the desktop tarball's package directory into `local-plugins/dsh-desktop-progress-0.9.0/` inside the Desktop profile. Append this entry to that profile's `cordis.patch.yml`, preserving existing entries. For a manager-installed bundle just override the existing row's mode.
+1. Build the desktop tarball. In the app, confirm that About reports DSH `0.4.0-rc.2`, then quit Desktop before editing the profile.
+2. Locate the profile Desktop actually runs. If its launch environment sets `DSH_HOME`, open that directory. Otherwise on Windows open the `.dsh` folder under `%USERPROFILE%`. Open `profiles` and then `desktop`. Confirm that you found the active profile and its `cordis.patch.yml`. Leave Electron's separate app-data settings alone. Save a local copy of the patch. Keep profile contents private.
+3. Create `local-plugins/dsh-desktop-progress-0.9.1/` in that profile and extract the contents of the tarball's `package` directory into it. Check that `desktop-entry.mjs` sits directly inside the new directory. Append the following item to the existing YAML list. When the list is empty, replace the empty list with the item.
 
 ```yaml
 - insert:
     - id: dsh-desktop-progress
-      name: ./local-plugins/dsh-desktop-progress-0.9.0/desktop-entry.mjs
+      name: ./local-plugins/dsh-desktop-progress-0.9.1/desktop-entry.mjs
       config:
         mode: adaptive
 ```
 
-Restart Desktop and use a fresh session. Compact view, collapse on completion and final replies only work well together. To revert set `mode: native` and restart. To remove a local install, remove only its insert entry, restart and verify before removing its directory. For managed installs remove the override and use the manager to uninstall.
+4. Start Desktop and open a new chat. In adaptive mode the input area briefly shows the plugin version and compatibility status. Check a message and the running view before using an existing session.
+
+To upgrade from 0.9.0, keep both versioned directories and change only the existing entry path while Desktop is stopped. Keep one entry per ID and preserve its mode and other settings. Restart and check the reported version. To roll back, restore the last working entry path and restart again. To disable adaptive mode set `mode: native`. To uninstall, remove only this plugin's entry and restart. Keep profile configuration and session files. If Desktop fails to start, remove the new entry or restore the saved patch if no other settings have changed.
+
+The steps above cover the verified manual installation. Desktop plugin-manager installation is unverified. Electron owns the Desktop profile, so keep the CLI profile initializer for ACP. The optional compact and final-reply display settings are controlled by Desktop.
 
 Adaptive Desktop keeps DSH’s progress guidance intact. When the official Timeline planning section is active, DSH owns planning and reminders. The plugin adds no extra narration instructions. Otherwise an optional reminder can be offered at a natural step after a long pause or potential blocker. There is no required reply, tone or script. Custom sections, guest sessions and background work are left alone.
 
@@ -71,7 +75,7 @@ Both packages work without Timeline. Enable the matching official experimental `
 
 This uses segmented integer progress, keeps the sidebar closed on updates, replaces Todo and disables auxiliary reports. Eight is a per-profile example. Installing this plugin does not enable or configure Timeline. The reminder threshold counts agent iterations without a successful update. Progress reflects model-maintained tasks and can stay empty for simple requests. Changing our mode to native leaves independently enabled Timeline settings in place.
 
-In adaptive ACP, an active Timeline planning section also suppresses supplemental reminders on each request. Selecting a tree reuses up to eight recently confirmed snapshots from this turn. An unknown selection clears the previous plan. Successful foreground Timeline calls publish changed [ACP plans](https://agentclientprotocol.com/protocol/v1/agent-plan) after the official completion card. Each snapshot contains task titles, priorities and statuses. Paused or blocked tasks count as pending. Retired tasks are omitted. No history, notes or reports are copied into the plan. A client may ignore plans. The official tool output stays intact.
+In adaptive ACP, an active Timeline planning section also suppresses supplemental reminders on each request. Selecting a tree reuses up to eight recently confirmed snapshots from this turn. An unknown selection clears the previous plan. Successful foreground Timeline calls publish changed [ACP plans](https://agentclientprotocol.com/protocol/v1/agent-plan) after the official completion card. Each snapshot contains task titles, priorities and statuses. Paused or blocked tasks count as pending. Retired tasks are omitted. A current snapshot can include task titles created earlier in the same session. History fields, notes and reports are omitted. A client may ignore plans. The official tool output stays intact.
 
 Without active Timeline guidance, both surfaces check for useful updates at a natural next step after 30 seconds. After any tool batch lasting 12 seconds or three results since the latest public reply or turn start, the threshold drops to 20 seconds. A configured ACP `minIntervalMs` fixes the regular interval. An unreported potential blocker can trigger an immediate cue when both onBlocked and onError are enabled. Reminders preserve the full upstream instruction. They do not start an extra model request or limit spontaneous responses.
 
@@ -79,27 +83,28 @@ Optional diagnostics are off by default. For adaptive mode set `diagnostics: tru
 
 The client uses Chat turn data to recognize an adjacent explicit continuation such as “continue” or “retry” with a completed text reply. While idle it offers a reversible disclosure for closed process groups from the preceding interrupted or failed turn. Status and public text remain visible. The display does not establish business success. Interleaved input, other tasks, expanded cards and unavailable markup can leave original cards visible. The presentation adapter depends on verified Chat markup. ACP client presentation is independent.
 
-Desktop integration needs a separately installed Playwright and Chromium. Set `PLAYWRIGHT_PATH` and `CHROMIUM_PATH` as needed. Pass the Desktop runtime directory containing node_modules. Use only trusted, locally built packages. The tests use an isolated profile and headless renderer.
+Desktop integration needs a separately installed Playwright and Chromium. Set `PLAYWRIGHT_PATH` and `CHROMIUM_PATH` as needed. From an unpacked runtime, pass the directory containing `node_modules`. For the packaged Windows app, set `DSH_TEST_ELECTRON` to the installed Desktop executable and pass `resources/app.asar/dsh` under that installation as the runtime. The bundled Electron process resolves the archive in Node mode. The test renderer runs headlessly. Use only trusted, locally built packages. The tests use an isolated profile and headless renderer. The lifecycle command also takes the previously verified 0.9.0 Desktop archive.
 
 ```sh
 npm run pack:desktop
-node test/check-package.mjs ./dsh-desktop-progress-0.9.0.tgz
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz native
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz adaptive
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz local
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz mismatch
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.0.tgz timeline
+node test/check-package.mjs ./dsh-desktop-progress-0.9.1.tgz
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz native
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz adaptive
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz local
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz mismatch
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz timeline
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz lifecycle "<desktop-0.9.0.tgz>"
 ```
 
 ## Install in a separate profile
 
-Use npm DSH `0.4.0-rc.1` or `0.4.0-rc.2`, Node.js `^24.22.3 || >=26.13.1`, host ACP SDK `1.4.0` and pnpm supported by DSH. Tested on Windows with a local synthetic provider. Desktop tests use an isolated Windows Desktop host and a headless renderer. Other operating systems remain unverified. Use trusted local clients and workspaces.
+Use npm DSH `0.4.0-rc.1` or `0.4.0-rc.2`, Node.js `^24.22.3 || >=26.13.1`, host ACP SDK `1.4.0` and pnpm supported by DSH. Windows tests and Ubuntu CI cover both DSH CLI versions using a local synthetic provider. Desktop rendering is verified separately on Windows rc.2. Use trusted local clients and workspaces.
 
 Choose an unused profile name. Put the local tarball in your current directory. Keep configuration dumps private.
 
 ```sh
 dsh --profile fish-stream --from-default-profile acp --dump-config
-dsh plugin --profile fish-stream add ./dsh-acp-stream-0.9.0.tgz
+dsh plugin --profile fish-stream add ./dsh-acp-stream-0.9.1.tgz
 dsh --profile fish-stream --dump-config
 ```
 
@@ -184,10 +189,10 @@ npm test
 node test/integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
 node test/clients.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
 npm pack --ignore-scripts
-node test/check-package.mjs
-node test/package.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.0.tgz
-node test/progress-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.0.tgz
-node test/timeline-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.0.tgz
+node test/check-package.mjs ./dsh-acp-stream-0.9.1.tgz
+node test/package.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.1.tgz
+node test/progress-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.1.tgz
+node test/timeline-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.1.tgz
 node test/wait-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
 ```
 

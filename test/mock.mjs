@@ -70,7 +70,24 @@ class Offline extends LlmAdapter {
       }
       return
     }
-    if (key === 'timeline-test') {
+    if (key === 'timeline-revisit') {
+      const selected = messages.slice(start + 1).filter(m => m.role === 'tool')
+      if (selected.length) {
+        if (selected[0].isError) throw Error('old tree was not selected')
+        yield delta('selected-old-tree')
+        yield { type: 'finish', reason: { kind: 'stop' } }
+        return
+      }
+      const known = messages.slice(0, start).filter(m => m.role === 'tool').map(m => {
+        try { return JSON.parse(m.content[0].text).activeTree } catch { return undefined }
+      }).find(t => typeof t === 'string' && t)
+      if (!known) throw Error('prior tree missing')
+      yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: randomUUID(),
+        name: 'timeline_tree', arguments: JSON.stringify({ action: 'select', id: known }) } }
+      yield { type: 'finish', reason: { kind: 'tool-calls' } }
+      return
+    }
+    if (key === 'timeline-test' || key === 'timeline-test-second') {
       const results = messages.slice(start + 1).filter(m => m.role === 'tool')
       const tree = results.length ? JSON.parse(results[0].content[0].text).activeTree : undefined
       if (results.some(r => r.isError) || (results.length && !tree)) throw Error('Timeline fixture failed')
@@ -79,9 +96,9 @@ class Offline extends LlmAdapter {
         yield { type: 'finish', reason: { kind: 'stop' } }
         return
       }
-      const args = results.length === 0 ? { action: 'start', title: '盘点', description: '复核样本' } : {
+      const args = results.length === 0 ? { action: 'start', title: key === 'timeline-test' ? '盘点' : key, description: '复核样本' } : {
         tree, tasks: [results.length === 1
-          ? { id: 'audit', title: '复核样本', description: 'PRIVATE', status: 'active', weight: 1 }
+          ? { id: 'audit', title: key === 'timeline-test' ? '复核样本' : key, description: 'PRIVATE', status: 'active', weight: 1 }
           : { id: 'audit', status: 'done', note: '样本正确', details: 'PRIVATE' }],
       }
       yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: randomUUID(),

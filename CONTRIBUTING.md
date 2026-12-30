@@ -15,10 +15,11 @@ Work from the source tree with Node.js `^24.22.3 || >=26.13.1` and npm. The plug
 
 ```sh
 npm test
+node test/check-repository.mjs
 npm run pack:desktop
 npm pack --ignore-scripts
-node test/check-package.mjs ./dsh-desktop-progress-0.9.0.tgz
-node test/check-package.mjs ./dsh-acp-stream-0.9.0.tgz
+node test/check-package.mjs ./dsh-desktop-progress-0.9.1.tgz
+node test/check-package.mjs ./dsh-acp-stream-0.9.1.tgz
 ```
 
 Set `DSH_TEST_HOST` to the absolute path of the installed `@deepseek-ai/dsh/lib/bin.js` to include the host compatibility test. Without it, one test is skipped. Use the [integration commands](./README.md#test-from-a-source-checkout) for ACP and the [Desktop instructions](./README.md#separate-desktop-plugin) for renderer changes.
@@ -30,3 +31,5 @@ The [workflow](./.github/workflows/ci.yml) runs against both supported CLI versi
 先用合成输入复现问题，补回归测试。保留默认原生模式、版本校验、权限与工具语义。新增宿主版本前应检查真实事件顺序、消息转换和模块指纹。桌面显示与 ACP 独立验证。用户可见的变更请同步中英文说明。
 
 上方命令用于本地检查。设置 `DSH_TEST_HOST` 指向官方 CLI 入口可包含真实宿主兼容性测试。请列出实际覆盖的版本、运行命令、结果与未验证场景。只提交必要文件，保持示例可公开分享。安全问题请先阅读[安全说明](./SECURITY.md)。
+
+Versioned distribution steps are listed in the [release checklist](./docs/RELEASE.md). 发版产物与校验流程见[发版检查](./docs/RELEASE.md)。

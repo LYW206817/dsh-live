@@ -31,7 +31,6 @@ export class TimelinePlan {
   #sequence = -1
   #latest = 0
   #published = 0
-  #last = '[]'
 
   constructor(sessionId, turn) {
     this.sessionId = sessionId
@@ -81,9 +80,6 @@ export class TimelinePlan {
     }
     if (call.order <= this.#published) return
     this.#published = call.order
-    const key = JSON.stringify(call.entries)
-    if (key === this.#last) return
-    this.#last = key
     return { jsonrpc: '2.0', method: 'session/update', params: {
       sessionId: this.sessionId, update: { sessionUpdate: 'plan', entries: call.entries },
     } }

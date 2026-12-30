@@ -104,11 +104,11 @@ export function applyBridge(ctx, config, { acp, BlockAssembler, ndJsonStream }, 
     }
   }
 
-  async function track(promise) {
+  async function track(promise, planKey) {
     const handle = await promise
     const agent = handle.agent
     const id = agent.session.id
-    const owner = { agent, live: new LiveSession(id, queue, BlockAssembler), ready: false }
+    const owner = { agent, live: new LiveSession(id, queue, BlockAssembler), ready: false, planKey }
     if (guidance) owner.progress = new Progress(agent, guidance.options, guidance.upstream)
     owners.set(id, owner)
     return {
@@ -181,8 +181,13 @@ export function applyBridge(ctx, config, { acp, BlockAssembler, ndJsonStream }, 
       if (plan && live && owner.plan === plan && owners.get(plan.sessionId) === owner &&
           update?.sessionUpdate === 'tool_call_update' && ['completed', 'failed'].includes(update.status)) {
         const notification = plan.finish(update)
-        if (notification) await queue.enqueue(() => {
-          if (owner.plan === plan && owners.get(plan.sessionId) === owner) return queue.write(notification)
+        if (notification) await queue.enqueue(async () => {
+          if (owner.plan !== plan || owners.get(plan.sessionId) !== owner) return
+          // ACP 清单由客户端跨轮保留。轮内缓存只负责选树，去重要用该会话最后成功写出的清单。
+          const key = JSON.stringify(notification.params.update.entries)
+          if (key === owner.planKey) return
+          await queue.write(notification)
+          owner.planKey = key
         })
       }
       if (wait && owner.wait === wait && live && update?.sessionUpdate === 'tool_call') wait.start(update)
@@ -295,7 +300,8 @@ export function applyBridge(ctx, config, { acp, BlockAssembler, ndJsonStream }, 
     logger, llm: ctx.llm, sessions: ctx.sessions, sessionPersistence: ctx.sessionPersistence,
     agents: {
       get: getAgent,
-      create: options => track(ctx.agents.create(options)),
+      // 新会话的客户端清单为空。恢复时客户端可能仍保留旧清单，首次空清单也要发送。
+      create: options => track(ctx.agents.create(options), '[]'),
       resume: options => track(ctx.agents.resume(options)),
     },
   }

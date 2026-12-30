@@ -38,6 +38,8 @@ jobs:
           echo "DSH_TEST_HOST=$host/node_modules/@deepseek-ai/dsh/lib/bin.js" >> "$GITHUB_ENV"
       - name: Run unit and host compatibility tests
         run: npm test
+      - name: Scan repository paths, text and image metadata
+        run: node test/check-repository.mjs
       - name: Build, inspect and checksum both bundles
         run: |
           mkdir dist
@@ -45,6 +47,8 @@ jobs:
           npm run pack:desktop -- dist
           node test/check-package.mjs dist/dsh-acp-stream-*.tgz
           node test/check-package.mjs dist/dsh-desktop-progress-*.tgz
+          cp dist/dsh-desktop-progress-*.tgz "$RUNNER_TEMP/desktop-check.tgz"
+          node test/check-package.mjs "$RUNNER_TEMP/desktop-check.tgz"
           cd dist
           sha256sum *.tgz > SHA256SUMS
           sha256sum -c SHA256SUMS

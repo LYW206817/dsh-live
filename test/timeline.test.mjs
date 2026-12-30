@@ -73,7 +73,7 @@ test('选回已公开的任务树恢复本轮快照，未知树清空，不回�
   assert.deepEqual(change('2', 'b'), ['b'])
   assert.deepEqual(change('3', 'a', true), ['a'])
   assert.deepEqual(change('4', 'old', true), [])
-  assert.equal(change('5', 'old', true), undefined)
+  assert.deepEqual(change('5', 'old', true), []) // 是否重复发送，由连接按会话判定
 })
 
 test('跨树反序完成时分树记住最新成功状态，选择以完成时为准', () => {
