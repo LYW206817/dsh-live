@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+# Preserve the original mixed line endings in these two baseline fixtures.
+live-text.test.mjs -text
+test/bridge.test.mjs -text

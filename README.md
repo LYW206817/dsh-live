@@ -1,8 +1,30 @@
-# dsh-acp-stream
+# DSH Live
 
-[简体中文](./README.zh-CN.md) · [Changes](./CHANGELOG.md) · [MIT](./LICENSE)
+[简体中文](./README.zh-CN.md) · [Desktop walkthrough](./docs/README.md) · [Changes](./CHANGELOG.md) · [MIT](./LICENSE)
 
-Preview public assistant text over ACP v1 with the DeepSeek Harness CLI. The bundle calls the installed `@deepseek-ai/dsh-acp` plugin's `apply` function. The host retains control over requests, tools, one-shot approvals, cancellations, persistence and resume. No bundled runtime dependencies or install scripts.
+See what DeepSeek Harness is waiting for, check whether a follow-up reached the current turn, or read public text as it arrives in an ACP client. DSH Live is an independent community project for DSH **0.4.0-rc.1** and **0.4.0-rc.2**.
+
+| Where you work | Bundle | What you get |
+| --- | --- | --- |
+| [DeepSeek Harness Desktop](#separate-desktop-plugin) | `dsh-desktop-progress` | Opt into `adaptive` for wait hints on the running line and a receipt under each steered message. |
+| [ACP v1 client](#install-in-a-separate-profile) | `dsh-acp-stream` | Preview the first public text block. DSH handles tools, approvals, cancellation and history. |
+
+Both bundles default to **native** progress guidance. ACP text preview is independent and enabled by default. Adaptive mode leaves the model free to speak naturally. Official Timeline is optional and configured separately.
+
+**Desktop preview** · Two follow-ups arrive while a tool is running. The [three screenshots in the source tree](./docs/README.md) use a real isolated Desktop renderer with a synthetic provider.
+
+![Two messages with separate receipts while Desktop waits for a tool](./docs/images/steered.png)
+
+## Build from source
+
+Run the command for your client from the repository root with a supported Node.js and npm. Neither bundle needs a dependency install in this checkout. Review a local build before installing it.
+
+```sh
+npm run pack:desktop
+npm pack --ignore-scripts
+```
+
+The first command produces `dsh-desktop-progress-0.9.0.tgz` and the second produces `dsh-acp-stream-0.9.0.tgz`. Install only the matching bundle in each profile. The walkthrough and contribution guide live in the repository. The archives contain the installation instructions and runtime files.
 
 ## Separate Desktop plugin
 

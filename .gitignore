@@ -1,0 +1,35 @@
+# Local dependencies, builds and test output
+node_modules/
+dist/
+coverage/
+tmp/
+*.tgz
+*.zip
+*.log
+*.bak
+*.tmp
+*.tsbuildinfo
+
+# Local state, credentials and captures
+.dsh/
+profiles/
+sessions/
+.env
+.env.*
+.npmrc
+*.pem
+*.key
+*.pfx
+*.sqlite*
+*.db
+*.jsonl
+*.har
+*.trace
+playwright-report/
+test-results/
+
+# Editor and OS metadata
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

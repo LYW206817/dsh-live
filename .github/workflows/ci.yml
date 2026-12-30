@@ -1,0 +1,71 @@
+name: Verify DSH Live
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: DSH ${{ matrix.dsh }} / Ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        dsh: ['0.4.0-rc.1', '0.4.0-rc.2']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Prepare an isolated CLI
+        env:
+          DSH_VERSION: ${{ matrix.dsh }}
+        run: |
+          host="$RUNNER_TEMP/host"
+          mkdir -p "$host"
+          npm install --prefix "$host" --ignore-scripts --no-package-lock --no-save \
+            --no-audit --no-fund "@deepseek-ai/dsh@$DSH_VERSION" pnpm@11.17.0
+          echo "$host/node_modules/.bin" >> "$GITHUB_PATH"
+          echo "DSH_TEST_HOST=$host/node_modules/@deepseek-ai/dsh/lib/bin.js" >> "$GITHUB_ENV"
+      - name: Run unit and host compatibility tests
+        run: npm test
+      - name: Build, inspect and checksum both bundles
+        run: |
+          mkdir dist
+          npm pack --ignore-scripts --pack-destination dist
+          npm run pack:desktop -- dist
+          node test/check-package.mjs dist/dsh-acp-stream-*.tgz
+          node test/check-package.mjs dist/dsh-desktop-progress-*.tgz
+          cd dist
+          sha256sum *.tgz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Exercise ACP over stdio with a synthetic provider
+        run: |
+          node test/integration.mjs "$DSH_TEST_HOST"
+          node test/clients.mjs "$DSH_TEST_HOST"
+          node test/wait-integration.mjs "$DSH_TEST_HOST"
+      - name: Check installation, removal, guidance and Timeline
+        run: |
+          for suite in package progress-integration timeline-integration; do
+            node "test/$suite.mjs" "$DSH_TEST_HOST" dist/dsh-acp-stream-*.tgz
+          done
+      - name: Save verified preview bundles
+        if: matrix.dsh == '0.4.0-rc.2' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dsh-live-${{ github.sha }}
+          path: |
+            dist/dsh-acp-stream-*.tgz
+            dist/dsh-desktop-progress-*.tgz
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7

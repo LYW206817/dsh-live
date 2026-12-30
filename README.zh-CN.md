@@ -1,8 +1,30 @@
-# dsh-acp-stream
+# DSH Live
 
-[English](./README.md) · [变更记录](./CHANGELOG.md) · [MIT](./LICENSE)
+[English](./README.md) · [桌面效果实录](./docs/README.md) · [变更记录](./CHANGELOG.md) · [MIT](./LICENSE)
 
-为 DeepSeek Harness 命令行的 ACP v1 客户端提前显示公开正文。插件调用宿主的 `@deepseek-ai/dsh-acp.apply`，由官方处理会话、工具、权限、取消、持久化与恢复。无需复制官方库，无安装脚本，无自带模型或额外运行依赖。
+工具还在运行，刚发的两条补充要求都进了这一轮吗？DSH Live 让你在 DeepSeek Harness 桌面端直接看每条插话的状态，也能让 ACP 客户端提前显示公开正文。这是独立社区项目，支持 DSH **0.4.0-rc.1** 和 **0.4.0-rc.2**。
+
+| 使用场景 | 安装包 | 能看到什么 |
+| --- | --- | --- |
+| [DeepSeek Harness 桌面端](#桌面端独立插件) | `dsh-desktop-progress` | 开启 `adaptive` 后，原有运行状态行显示等待原因，每条已确认的插话下方显示独立回执。 |
+| [ACP v1 客户端](#独立安装) | `dsh-acp-stream` | 默认预览首个公开文本块，工具、审批、取消和历史记录仍由官方处理。 |
+
+两个包的进度引导默认都为 **native**。ACP 正文预览独立启用。自适应模式保留模型原有语气和主动交流，不要求固定话术。官方时间线可选，需单独配置。
+
+**桌面实录** · 同一个工具还在运行，两条插话已分别收到。下图来自隔离的官方桌面渲染器，数据由模拟服务提供。[查看从等待到纳入本轮的三张截图](./docs/README.md)。
+
+![工具等待中，两条补充要求下方各有一条回执](./docs/images/steered.png)
+
+## 从源码打包
+
+在仓库根目录使用下方对应的命令即可，无需在项目内安装依赖。安装前请核对本地生成的包。
+
+```sh
+npm run pack:desktop
+npm pack --ignore-scripts
+```
+
+第一条生成桌面包 `dsh-desktop-progress-0.9.0.tgz`，第二条生成 ACP 包 `dsh-acp-stream-0.9.0.tgz`。每个 profile 只装对应的包。截图与贡献指南位于源码仓库，压缩包内保留安装说明和运行文件。
 
 ## 适用范围
 
