@@ -61,3 +61,14 @@ test('自适应的常规检查点只提供可选交流机会，保留上游原�
   assert.match(p.text('ORIGINAL'), /^ORIGINAL\nAt this checkpoint.*optional.*own voice/i)
   assert.doesNotMatch(p.text('ORIGINAL'), /must|sentence|always|only speak|remain silent/i)
 })
+
+test('官方投影落到普通输入行时，已确认插话仍按本人消息身份显示纳入', () => {
+  const chat = screen({ ...accepted('a'), kind: 'user' }, { ...accepted('b'), kind: 'user' })
+  const prior = { turn: 1, ids: new Set(['b']) }
+  assert.deepEqual([...receiptState(chat, { 'next-step': [item('b')] }, 500, prior).keys], ['2'])
+  assert.equal(receiptState(chat, { 'next-step': [item('b')] }, 500, prior).nextRows, 0)
+  assert.equal(receiptState(chat, {}, 500, { ...prior, turn: 0 }).keys.size, 0)
+  assert.equal(receiptState(chat, {}, 8201, prior).keys.size, 0)
+  chat.timeline.turns.get(1).status = 'closed'
+  assert.equal(receiptState(chat, {}, 500, prior), undefined)
+})

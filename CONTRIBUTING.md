@@ -18,8 +18,8 @@ npm test
 node test/check-repository.mjs
 npm run pack:desktop
 npm pack --ignore-scripts
-node test/check-package.mjs ./dsh-desktop-progress-0.9.1.tgz
-node test/check-package.mjs ./dsh-acp-stream-0.9.1.tgz
+node test/check-package.mjs ./dsh-desktop-progress-0.9.2.tgz
+node test/check-package.mjs ./dsh-acp-stream-0.9.2.tgz
 ```
 
 Set `DSH_TEST_HOST` to the absolute path of the installed `@deepseek-ai/dsh/lib/bin.js` to include the host compatibility test. Without it, one test is skipped. Use the [integration commands](./README.md#test-from-a-source-checkout) for ACP and the [Desktop instructions](./README.md#separate-desktop-plugin) for renderer changes.

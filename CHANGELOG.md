@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2 · Unreleased
+
+- Keep each Desktop follow-up receipt bound to its host-confirmed message and current turn. Clear temporary annotations when the native running line ends or the session changes.
+- Accumulate silent time across short tool calls and reuse the existing Desktop running line for a neutral hint. Preserve native guidance, spontaneous public replies and ACP behavior.
+- Add isolated regressions for sequential follow-ups, turn-end cleanup and a chain of short tools before the first public reply.
+
 ## 0.9.1 · Unreleased
 
 - Clear the previous ACP checklist when a later turn selects a Timeline tree without a current-turn snapshot, including after session resume. Deduplicate on the last successful write for that ACP session.

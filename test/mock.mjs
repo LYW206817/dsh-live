@@ -128,7 +128,33 @@ class Offline extends LlmAdapter {
       yield { type: 'finish', reason: { kind: 'tool-calls' } }
       return
     }
-    if (key === 'slow' && !messages.slice(start + 1).some(m => m.role === 'tool')) {
+    if (key === 'silent-tools') {
+      const completed = messages.slice(start + 1).filter(m => m.role === 'tool').length
+      if (completed === 8) {
+        yield delta('silent-tools-done')
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      } else {
+        yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: randomUUID(), name: 'offline_pulse', arguments: '{}' } }
+        yield { type: 'finish', reason: { kind: 'tool-calls' } }
+      }
+      return
+    }
+    const sequence = messages.some(m => m.role === 'user' && m.content.some(b => b.text === 'receipt-sequence'))
+    if (sequence && key === 'first-follow') {
+      // 让第二次插话发生在生成间隙，第一条已经入轮，而第二条始终属于同一个轮次。
+      await sleep(5000, undefined, { signal })
+      yield { type: 'block-end', index: 0, block: { type: 'tool-call', id: randomUUID(), name: 'offline_tick', arguments: '{}' } }
+      yield { type: 'finish', reason: { kind: 'tool-calls' } }
+      return
+    }
+    if (sequence && key === 'follow') {
+      if (!inputs.some(b => b.text === 'first-follow')) throw Error('missing first follow-up')
+      await sleep(2500, undefined, { signal })
+      yield delta('sequential-done')
+      yield { type: 'finish', reason: { kind: 'stop' } }
+      return
+    }
+    if (['slow', 'receipt-sequence'].includes(key) && !messages.slice(start + 1).some(m => m.role === 'tool')) {
       yield { type: 'block-end', index: 0, block: {
         type: 'tool-call', id: randomUUID(), name: 'offline_wait', arguments: '{}',
       } }
@@ -217,6 +243,14 @@ export function apply(ctx) {
     name: 'offline_tick', description: 'Count a fixture step', host: 'independent', parameters: {},
     output: { schema: { type: 'string' }, render: (_, value) => [{ type: 'text', text: value }] },
     async execute() { return 'ok' },
+  }))
+  ctx.tools.register(defineTool({
+    name: 'offline_pulse', description: 'Short synthetic tool', host: 'independent', parameters: {},
+    output: { schema: { type: 'string' }, render: (_, value) => [{ type: 'text', text: value }] },
+    async execute(_input, exec) {
+      await sleep(2900, undefined, { signal: exec.signal })
+      return 'tick'
+    },
   }))
   ctx.tools.register(defineTool({
     name: 'offline_wait', description: 'Offline timer', host: 'independent', parameters: {},

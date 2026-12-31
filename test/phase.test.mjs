@@ -72,3 +72,15 @@ test('断连及重连中退出消息行提示，状态恢复后再允许挂载',
   for (const state of ['connecting', 'disconnected']) assert.equal(ui.isPaused(state), true)
   assert.equal(ui.isPaused('connected'), false)
 })
+
+test('多次短工具和步骤切换仍有长时间无正文反馈，公开正文出现即退出', () => {
+  let previous = sample([], {}, { now: 1000 })
+  for (let i = 1; i <= 5; i++) {
+    const nodes = Array.from({ length: i }, () => step({ kind: 'tool-result' }))
+    previous = sample([...nodes, busy('pwsh')], {}, { now: 1000 + i * 4000, previous })
+  }
+  assert.equal(previous.hint, '仍在处理，尚无正文')
+  const resumed = sample([{ kind: 'assistant-step', data: { status: 'running',
+    blocks: [{ kind: 'text', text: 'public' }] } }], {}, { now: 22000, previous })
+  assert.equal(resumed.hint, undefined)
+})

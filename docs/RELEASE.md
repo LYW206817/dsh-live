@@ -13,8 +13,8 @@ A single reviewed commit should identify the source, both archives and the suppo
 node test/check-repository.mjs
 npm run pack:desktop
 npm pack --ignore-scripts
-node test/check-package.mjs ./dsh-desktop-progress-0.9.1.tgz
-node test/check-package.mjs ./dsh-acp-stream-0.9.1.tgz
+node test/check-package.mjs ./dsh-desktop-progress-0.9.2.tgz
+node test/check-package.mjs ./dsh-acp-stream-0.9.2.tgz
 ```
 
 Run the repository scan in the Git checkout. The build and archive checks also work in a clean source export. Current verification records and pending hosts are described in the [English guide](../README.md) and [中文指南](../README.zh-CN.md).

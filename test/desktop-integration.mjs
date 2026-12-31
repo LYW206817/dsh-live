@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 
 // 测试依赖由调用方提供。不使用正在运行的 Electron、真实配置、历史或权限。
 const [runtime, archive, mode = 'adaptive', previous] = process.argv.slice(2)
-assert.ok(runtime && archive && ['native', 'adaptive', 'local', 'mismatch', 'timeline', 'lifecycle'].includes(mode))
+assert.ok(runtime && archive && ['native', 'adaptive', 'local', 'mismatch', 'timeline', 'lifecycle', 'receipts', 'silence'].includes(mode))
 assert.ok(mode !== 'lifecycle' || previous, 'Lifecycle requires the previous Desktop tarball')
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright')
 const root = mkdtempSync(join(tmpdir(), 'dsh-desktop-test-'))
@@ -58,7 +58,7 @@ function prepare() {
   if (mode === 'mismatch') rows.push({ id: 'dsh-desktop-progress', config: { mode: 'adaptive' } })
   if (mode === 'timeline') rows.push({ id: 'dsh-desktop-progress', config: { mode: 'adaptive' } },
     { id: 'timeline-experimental', config: { allowTodo: false, segmentedProgress: true, progressDecimals: 0, reminderIterations: 8, reportsEnabled: false, autoOpenSidebar: false } })
-  if (mode === 'adaptive') rows.push({ id: 'dsh-desktop-progress', config: { mode, diagnostics: true } })
+  if (['adaptive', 'receipts', 'silence'].includes(mode)) rows.push({ id: 'dsh-desktop-progress', config: { mode: 'adaptive', diagnostics: true } })
   writeFileSync(patchFile, JSON.stringify(rows, null, 2))
 }
 
@@ -172,6 +172,65 @@ async function verify(expectedVersion, phase) {
         await compatibility.waitFor({ state: 'detached', timeout: 10500 })
       }
     }
+    if (mode === 'receipts') {
+      await send('receipt-sequence')
+      await page.locator('[data-dsh-stage="等待工具返回"]').waitFor({ timeout: 15000 })
+      const receipt = label => page.locator('[data-dsh-receipt="' + label + '"]')
+      const rowFor = title => page.getByText(title, { exact: true }).locator('xpath=ancestor::*[@data-dsh-receipt][1]')
+      child.send({ type: 'queue-fixture' })
+      await receipt('已排队').waitFor({ timeout: 2300 })
+      child.send({ type: 'steer-fixture' })
+      await rowFor('first-follow').and(receipt('已收到插话 · 等待工具返回')).waitFor({ timeout: 2300 })
+      await rowFor('first-follow').and(receipt('已纳入本轮')).waitFor({ timeout: 9500 })
+      child.send({ type: 'queue-fixture' })
+      await receipt('已排队').waitFor({ timeout: 2300 })
+      child.send({ type: 'steer-fixture' })
+      await rowFor('follow').and(receipt('已收到插话 · 等待本步结束')).waitFor({ timeout: 2500 })
+      // 原生列表替换时可能出现另一个携带旧注解的节点。它不在原实例的 owned 集合。
+      await page.evaluate(() => {
+        const rows = document.querySelectorAll('[data-pending-steering][data-dsh-receipt]')
+        const old = rows[rows.length - 1]
+        const root = old.closest('[data-conversation-content]')
+        const recycled = document.createElement('span')
+        recycled.hidden = true
+        recycled.dataset.fixtureRecycled = 'yes'
+        recycled.dataset.dshReceipt = old.dataset.dshReceipt
+        root.append(recycled)
+      })
+      await page.locator('[data-fixture-recycled][data-dsh-receipt]').waitFor({ state: 'detached', timeout: 1700 })
+      await rowFor('follow').and(receipt('已纳入本轮')).waitFor({ timeout: 10500 })
+      console.log('Sequential same-turn steering: waiting and inclusion matched each message row')
+      // 模拟官方结束卡片先于正在运行的投影到达。
+      await rowFor('follow').evaluate(row => {
+        const tail = document.createElement('span')
+        tail.hidden = true
+        tail.dataset.fixtureTurnTail = 'yes'
+        tail.dataset.chatFlowKind = 'turn-tail'
+        tail.dataset.chatTurn = row.dataset.chatTurn
+        row.closest('[data-conversation-content]').append(tail)
+      })
+      await page.locator('[data-dsh-receipt],[data-dsh-stage]').first().waitFor({ state: 'detached', timeout: 1800 })
+      await page.locator('[data-fixture-turn-tail]').evaluate(el => el.remove())
+      console.log('Native turn-tail also cleared markers before a delayed running flag')
+      await page.getByText('sequential-done', { exact: true }).waitFor({ timeout: 9000 })
+      await page.locator('[data-chat-running]').waitFor({ state: 'hidden', timeout: 6000 })
+      await page.locator('[data-dsh-receipt],[data-dsh-stage]').first().waitFor({ state: 'detached', timeout: 2000 })
+      assert.equal(await page.locator('[data-turn-process="2"]').count(), 0)
+      assert.equal(slotFailed, false)
+      console.log('Desktop cleared pending and included markers on turn end')
+      return
+    }
+    if (mode === 'silence') {
+      await send('silent-tools')
+      const hint = page.locator('[data-chat-running]:not([data-holding]) [data-dsh-stage="仍在处理，尚无正文"]')
+      await hint.waitFor({ timeout: 27500 })
+      assert.ok(await hint.evaluate(el => getComputedStyle(el, '::after').content === JSON.stringify('仍在处理，尚无正文')))
+      await page.getByText('silent-tools-done', { exact: true }).waitFor({ timeout: 22000 })
+      await page.locator('[data-dsh-stage]').first().waitFor({ state: 'detached', timeout: 3000 })
+      assert.equal(slotFailed, false)
+      console.log('Desktop short-tool chain: quiet hint, spontaneous public reply, cleanup OK')
+      return
+    }
     if (mode === 'timeline') {
       await send('timeline-clock')
       await page.getByText('checkpoint-8', { exact: true }).first().waitFor({ timeout: 40000 })
@@ -265,8 +324,8 @@ async function verify(expectedVersion, phase) {
         assert.equal(await status.count(), 0)
         console.log('included receipts expired before turn end')
         if (process.env.DSH_TEST_CAPTURE) await page.screenshot({ path: join(process.env.DSH_TEST_CAPTURE, mode + '-paused.png') })
-        await stage.waitFor({ timeout: 16500 })
-        assert.equal(await stage.getAttribute('data-dsh-stage'), '等待后续输出')
+        await page.getByText('follow-', { exact: true }).first().waitFor()
+        await stage.and(page.locator('[data-dsh-stage="等待后续输出"]')).waitFor({ timeout: 16500 })
         if (process.env.DSH_TEST_CAPTURE) await page.screenshot({ path: join(process.env.DSH_TEST_CAPTURE, mode + '-pause-phase.png') })
         await page.getByText('follow-done', { exact: true }).first().waitFor()
         await stage.waitFor({ state: 'detached' })

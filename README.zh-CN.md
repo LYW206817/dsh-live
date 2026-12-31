@@ -24,7 +24,7 @@ npm run pack:desktop
 npm pack --ignore-scripts
 ```
 
-第一条生成桌面包 `dsh-desktop-progress-0.9.1.tgz`，第二条生成 ACP 包 `dsh-acp-stream-0.9.1.tgz`。每个 profile 只装对应的包。压缩包内保留安装说明、模拟演示和运行文件。
+第一条生成桌面包 `dsh-desktop-progress-0.9.2.tgz`，第二条生成 ACP 包 `dsh-acp-stream-0.9.2.tgz`。每个 profile 只装对应的包。压缩包内保留安装说明、模拟演示和运行文件。
 
 ## 适用范围
 
@@ -40,12 +40,12 @@ npm pack --ignore-scripts
 
 1. 生成桌面包，在应用的「关于」中确认 DSH 为 `0.4.0-rc.2`。退出桌面客户端后再编辑 profile。
 2. 找到桌面客户端实际运行的 profile。如果桌面启动环境指定了 `DSH_HOME`，就进入该目录，否则 Windows 默认在 `%USERPROFILE%` 下的 `.dsh` 目录。依次打开 `profiles` 和 `desktop`。确认是当前 profile，并在本机保存一份原 `cordis.patch.yml`。Electron 的应用设置另有存放位置。请勿共享 profile 或配置副本。
-3. 在 profile 中创建 `local-plugins/dsh-desktop-progress-0.9.1/`，将压缩包中 `package` 下的内容解到这里，确保 `desktop-entry.mjs` 直接位于该版本目录内。将下面一项追加到现有 YAML 列表。现有内容为 `[]` 时，用下面这一项替换空列表。
+3. 在 profile 中创建 `local-plugins/dsh-desktop-progress-0.9.2/`，将压缩包中 `package` 下的内容解到这里，确保 `desktop-entry.mjs` 直接位于该版本目录内。将下面一项追加到现有 YAML 列表。现有内容为 `[]` 时，用下面这一项替换空列表。
 
 ```yaml
 - insert:
     - id: dsh-desktop-progress
-      name: ./local-plugins/dsh-desktop-progress-0.9.1/desktop-entry.mjs
+      name: ./local-plugins/dsh-desktop-progress-0.9.2/desktop-entry.mjs
       config:
         mode: adaptive
 ```
@@ -58,9 +58,9 @@ npm pack --ignore-scripts
 
 自适应模式完整保留官方进度指引。检测到官方时间线的规划段时，桌面端把规划和提醒交给官方，不叠加交流提示。缺少时间线时，在沉默较久且已收到工具结果或遇到阻塞等情况下，下一步可追加可选提醒。没有强制正文、语气模板或发言上限。自定义段、访客和后台任务不追加引导。
 
-普通排队只标注「已排队」。官方输入队列确认插话后，原消息旁显示「已收到插话」和当前等待原因。按消息身份区分连续插话，折叠或归属不明时跳过。只有确实进入当前轮才显示「已纳入本轮」，最多保留 8 秒。本轮结束即清除。该状态不保证模型已理解或执行，也不会打断在途步骤。需要中断请用官方停止。
+普通排队只标注「已排队」。官方输入队列确认插话后，原消息旁显示「已收到插话」和当前等待原因。按消息身份区分连续插话，折叠或归属不明时跳过。只有确实进入当前轮才显示「已纳入本轮」，最多保留 8 秒。已纳入回执仅在本轮运行时保留，结束即清除。已由官方下一步队列确认的同一 ID，即使随后以普通输入行呈现，也可在本轮匹配回执。该状态不保证模型已理解或执行，也不会打断在途步骤。需要中断请用官方停止。
 
-长等待时只在原生运行行补一句阶段说明。准备工具约 8 秒、执行工具约 10 秒、公开输出无变化约 12 秒后才显示。计时始于界面观察到当前阶段，重挂载后重新观察。信号不明时用中性描述，插话与交互优先，恢复输出后退场。没有独立底栏、秒表、额外模型请求或聊天消息。只用公开文字长度、工具阶段和固定类别，不读取参数和推理内容。找不到唯一匹配的运行行时不显示。
+长等待时只在原生运行行补一句阶段说明。准备工具约 8 秒、执行工具约 10 秒、公开输出无变化约 12 秒后才显示。计时始于界面观察到当前阶段，重挂载后重新观察。多次短工具切换也累计无正文时间，约 18 秒后可在原有运行行显示中性的等待提示。插话与审批优先，恢复输出时重置无正文计时。没有独立底栏、秒表、额外模型请求或聊天消息。只用公开文字长度、工具阶段和固定类别，不读取参数和推理内容。找不到唯一匹配的运行行时不显示。
 
 ### 可选的官方时间线
 
@@ -91,22 +91,24 @@ ACP 自适应模式同样按每次请求实际生效的规划段让出提醒。�
 
 ```sh
 npm run pack:desktop
-node test/check-package.mjs ./dsh-desktop-progress-0.9.1.tgz
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz native
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz adaptive
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz local
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz mismatch
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz timeline
-node test/desktop-integration.mjs "<桌面运行时>" ./dsh-desktop-progress-0.9.1.tgz lifecycle "<桌面0.9.0包>"
+node test/check-package.mjs ./dsh-desktop-progress-0.9.2.tgz
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz native
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz adaptive
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz local
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz receipts
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz silence
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz mismatch
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz timeline
+node test/desktop-integration.mjs "<桌面运行时>" ./dsh-desktop-progress-0.9.2.tgz lifecycle "<桌面0.9.0包>"
 ```
 
 ## 独立安装
 
-先把 `dsh-acp-stream-0.9.1.tgz` 放在当前目录。选一个未使用的 profile 名，下面用 `fish-stream`。第一条命令从官方 ACP 模板初始化，不会复制其他 profile 的定制模型、插件或账号设置。需要自定义模型时在独立 profile 的 `id: acp` 上指定完整配置。检查生效配置时不要把输出公开。
+先把 `dsh-acp-stream-0.9.2.tgz` 放在当前目录。选一个未使用的 profile 名，下面用 `fish-stream`。第一条命令从官方 ACP 模板初始化，不会复制其他 profile 的定制模型、插件或账号设置。需要自定义模型时在独立 profile 的 `id: acp` 上指定完整配置。检查生效配置时不要把输出公开。
 
 ```sh
 dsh --profile fish-stream --from-default-profile acp --dump-config
-dsh plugin --profile fish-stream add ./dsh-acp-stream-0.9.1.tgz
+dsh plugin --profile fish-stream add ./dsh-acp-stream-0.9.2.tgz
 dsh --profile fish-stream --dump-config
 ```
 
@@ -192,10 +194,10 @@ ACP 按官方顺序在当前智能体作用域注册 dsh-acp-stream:progress，�
 node test/integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
 node test/clients.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
 npm pack --ignore-scripts
-node test/check-package.mjs ./dsh-acp-stream-0.9.1.tgz
-node test/package.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.1.tgz
-node test/progress-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.1.tgz
-node test/timeline-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.1.tgz
+node test/check-package.mjs ./dsh-acp-stream-0.9.2.tgz
+node test/package.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.2.tgz
+node test/progress-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.2.tgz
+node test/timeline-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.2.tgz
 node test/wait-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
 ```
 

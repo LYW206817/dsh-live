@@ -24,7 +24,7 @@ npm run pack:desktop
 npm pack --ignore-scripts
 ```
 
-The first command produces `dsh-desktop-progress-0.9.1.tgz` and the second produces `dsh-acp-stream-0.9.1.tgz`. Install only the matching bundle in each profile. The archives contain installation instructions, a synthetic walkthrough and runtime files.
+The first command produces `dsh-desktop-progress-0.9.2.tgz` and the second produces `dsh-acp-stream-0.9.2.tgz`. Install only the matching bundle in each profile. The archives contain installation instructions, a synthetic walkthrough and runtime files.
 
 ## Separate Desktop plugin
 
@@ -36,12 +36,12 @@ In adaptive mode the official input dock shows the plugin version and a success 
 
 1. Build the desktop tarball. In the app, confirm that About reports DSH `0.4.0-rc.2`, then quit Desktop before editing the profile.
 2. Locate the profile Desktop actually runs. If its launch environment sets `DSH_HOME`, open that directory. Otherwise on Windows open the `.dsh` folder under `%USERPROFILE%`. Open `profiles` and then `desktop`. Confirm that you found the active profile and its `cordis.patch.yml`. Leave Electron's separate app-data settings alone. Save a local copy of the patch. Keep profile contents private.
-3. Create `local-plugins/dsh-desktop-progress-0.9.1/` in that profile and extract the contents of the tarball's `package` directory into it. Check that `desktop-entry.mjs` sits directly inside the new directory. Append the following item to the existing YAML list. When the list is empty, replace the empty list with the item.
+3. Create `local-plugins/dsh-desktop-progress-0.9.2/` in that profile and extract the contents of the tarball's `package` directory into it. Check that `desktop-entry.mjs` sits directly inside the new directory. Append the following item to the existing YAML list. When the list is empty, replace the empty list with the item.
 
 ```yaml
 - insert:
     - id: dsh-desktop-progress
-      name: ./local-plugins/dsh-desktop-progress-0.9.1/desktop-entry.mjs
+      name: ./local-plugins/dsh-desktop-progress-0.9.2/desktop-entry.mjs
       config:
         mode: adaptive
 ```
@@ -54,9 +54,9 @@ The steps above cover the verified manual installation. Desktop plugin-manager i
 
 Adaptive Desktop keeps DSH’s progress guidance intact. When the official Timeline planning section is active, DSH owns planning and reminders. The plugin adds no extra narration instructions. Otherwise an optional reminder can be offered at a natural step after a long pause or potential blocker. There is no required reply, tone or script. Custom sections, guest sessions and background work are left alone.
 
-A queued item is distinct from a steered message. After the official inbox confirms steering, its row shows receipt and the current wait reason. Local messages are tracked individually. Ambiguous rows are skipped. Inclusion confirms that the input entered the turn and expires within eight seconds. A running step is not interrupted. Use the host Stop control for cancellation.
+A queued item is distinct from a steered message. After the official inbox confirms steering, its row shows receipt and the current wait reason. Local messages are tracked individually. Ambiguous rows are skipped. Inclusion confirms that the input entered the turn and is shown for up to eight seconds while the host is still running. If the host publishes a steered input as an ordinary row, the same-turn message ID observed in the official inbox can identify its receipt. The running line and turn state both guard the temporary annotations. A running step is not interrupted. Use the host Stop control for cancellation.
 
-During a prolonged wait, the existing running line may show a short stage after eight seconds preparing a tool, ten seconds executing it, or twelve seconds without a visible output change. The clock starts when the UI observes a stage and resets on remount. An unknown stage stays neutral. A pending interaction or follow-up takes priority. No extra dock, timer text, model request, private reasoning or tool arguments are added. Verified UI builds only. If the native line is unavailable the hint is omitted.
+During a prolonged wait, the existing running line may show a short stage after eight seconds preparing a tool, ten seconds executing it, or twelve seconds without a visible output change. The clock starts when the UI observes a stage and resets on remount. Repeated short tool calls can keep changing the stage before any one timeout is reached. After 18 seconds without new public text, the running line can show a neutral work-in-progress hint. It uses host state and public text length. A pending interaction or follow-up takes priority. No extra dock, timer text, model request, private reasoning or tool arguments are added. Verified UI builds only. If the native line is unavailable the hint is omitted.
 
 ### Optional official Timeline
 
@@ -87,13 +87,15 @@ Desktop integration needs a separately installed Playwright and Chromium. Set `P
 
 ```sh
 npm run pack:desktop
-node test/check-package.mjs ./dsh-desktop-progress-0.9.1.tgz
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz native
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz adaptive
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz local
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz mismatch
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz timeline
-node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.1.tgz lifecycle "<desktop-0.9.0.tgz>"
+node test/check-package.mjs ./dsh-desktop-progress-0.9.2.tgz
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz native
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz adaptive
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz local
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz receipts
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz silence
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz mismatch
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz timeline
+node test/desktop-integration.mjs "<desktop-runtime>" ./dsh-desktop-progress-0.9.2.tgz lifecycle "<desktop-0.9.0.tgz>"
 ```
 
 ## Install in a separate profile
@@ -104,7 +106,7 @@ Choose an unused profile name. Put the local tarball in your current directory. 
 
 ```sh
 dsh --profile fish-stream --from-default-profile acp --dump-config
-dsh plugin --profile fish-stream add ./dsh-acp-stream-0.9.1.tgz
+dsh plugin --profile fish-stream add ./dsh-acp-stream-0.9.2.tgz
 dsh --profile fish-stream --dump-config
 ```
 
@@ -189,10 +191,10 @@ npm test
 node test/integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
 node test/clients.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
 npm pack --ignore-scripts
-node test/check-package.mjs ./dsh-acp-stream-0.9.1.tgz
-node test/package.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.1.tgz
-node test/progress-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.1.tgz
-node test/timeline-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.1.tgz
+node test/check-package.mjs ./dsh-acp-stream-0.9.2.tgz
+node test/package.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.2.tgz
+node test/progress-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.2.tgz
+node test/timeline-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js" ./dsh-acp-stream-0.9.2.tgz
 node test/wait-integration.mjs "$(npm root -g)/@deepseek-ai/dsh/lib/bin.js"
 ```
 

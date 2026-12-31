@@ -2,11 +2,12 @@ import { isLocalInput } from './recovery.mjs'
 
 // 只标注本轮本人输入。官方队列和已纳入记录可能短暂重叠，以消息 ID 去重。
 // 只使用受信任的入轮时刻，保留 8 秒回执；重挂载不重放旧回执。
-export function receiptState(chat, inbox, now) {
+export function receiptState(chat, inbox, now, prior) {
   const turn = chat?.timeline?.turnOrder.at(-1)
   const active = chat?.timeline?.turns.get(turn)
   if (!active?.start || active.end || active.status === 'closed') return
   const keys = new Set()
+  const observed = prior?.turn === turn ? prior.ids : undefined
   const seen = new Set()
   let local = false, expires
   for (const key of chat.locations.getTurn(turn)) {
@@ -17,10 +18,9 @@ export function receiptState(chat, inbox, now) {
     if (source?.kind === 'timeline-priority') continue
     if (!isLocalInput(source)) return
     if (node.visibility === 'hidden') continue
-    if (node.kind !== 'steering') {
-      local = true
-      continue
-    }
+    if (node.kind !== 'steering') local = true
+    // 同轮在官方下一步队列中确认过的同一 ID，可认作插话。部分投影先用普通输入行刊登。
+    if (node.kind !== 'steering' && !observed?.has(messageId)) continue
     if (messageId == null || seen.has(messageId)) continue
     seen.add(messageId)
     if (!Number.isFinite(time) || time > now || time + 8000 <= now) continue
@@ -33,15 +33,16 @@ export function receiptState(chat, inbox, now) {
     const pending = inbox?.[target] ?? []
     // 官方只渲染用户插话。队列中的优先级通知没有对应的消息行。
     const items = target === 'next-step' ? pending.filter(item => item.source?.kind === 'user') : pending
-    let count = 0
+    const ids = []
     for (const item of items) {
       if (!isLocalInput(item.source) || item.id == null || seen.has(item.id)) continue
       seen.add(item.id)
-      count++
+      ids.push(item.id)
     }
-    return count === items.length ? count : 0
+    return ids.length === items.length ? ids : []
   }
-  return { keys, expires, nextRows: group('next-step'), queueRows: group('next-turn') }
+  const steeredIds = group('next-step')
+  return { keys, expires, steeredIds, nextRows: steeredIds.length, queueRows: group('next-turn').length }
 }
 
 export function isPaused(state) {
@@ -53,7 +54,7 @@ export function isPaused(state) {
 export function waitState(chat, plan, previous, now, zh, pending = false) {
   if (!plan) return
   const turn = chat.timeline.turnOrder.at(-1)
-  let current, generating = false, count = 0, results = 0, textSize = 0, step = 0
+  let current, generating = false, count = 0, results = 0, textSize = 0, publicSize = 0, step = 0
   for (const key of chat.locations.getTurn(turn)) {
     const node = chat.nodes.get(key)
     if (!node?.data || node.visibility === 'hidden') continue
@@ -70,8 +71,10 @@ export function waitState(chat, plan, previous, now, zh, pending = false) {
       if (data.interrupted || data.status === 'interrupted') continue
       step++
       if (data.status === 'running') generating = true
-      if (data.status === 'running' && Array.isArray(data.blocks)) {
-        for (const b of data.blocks) if (b?.kind === 'text') textSize += b.text?.length ?? 0
+      if (Array.isArray(data.blocks)) for (const b of data.blocks) {
+        if (b?.kind !== 'text' || typeof b.text !== 'string') continue
+        publicSize += b.text.length
+        if (data.status === 'running') textSize += b.text.length
       }
     }
   }
@@ -105,13 +108,24 @@ export function waitState(chat, plan, previous, now, zh, pending = false) {
   const signal = [phase, category, count, results, step, textSize].join('|')
   const since = previous?.turn === turn && previous.signal === signal && previous.since <= now
     ? previous.since : now
-  const out = { turn, signal, since }
+  // 逐个短工具、步骤重置具体阶段，但不重置公开正文的等待时钟。
+  const samePublic = !pending && !previous?.attention && previous?.turn === turn &&
+    previous.publicSize === publicSize && previous.publicSince <= now
+  const publicSince = samePublic ? previous.publicSince : now
+  const out = { turn, signal, since, publicSize, publicSince, attention: pending }
   if (plan.nextRows) out.receipt = both('已收到插话 · ', 'Follow-up received · ') + reason
-  // 有回执时让消息行承载反馈。审批交还原生卡片，结束后重新计时。
+  // 等待策略只影响现有状态行。审批优先，回执有效期内由对应消息行展示。
   if (!pending && !plan.nextRows && !plan.keys.size) {
-    const due = since + (current ? preparing ? 8000 : 10000 : 12000)
-    if (now < due) out.due = due
-    else out.hint = label
+    const phaseDue = since + (current ? preparing ? 8000 : 10000 : 12000)
+    const publicDue = publicSince + 18000
+    if (now >= phaseDue) out.hint = label
+    else {
+      if (now >= publicDue) {
+        out.hint = publicSize ? both('仍在处理，等待后续输出', 'Still working · awaiting more output')
+          : both('仍在处理，尚无正文', 'Still working · no reply yet')
+      }
+      out.due = now < publicDue ? Math.min(phaseDue, publicDue) : phaseDue
+    }
   }
   return out
 }
@@ -187,18 +201,26 @@ export function client(require, recoveredTurns, createTrace, version) {
 
   // 宿主对 steering 关闭了普通用户消息的装饰插槽。仅给本会话原生行挂临时
   // 展示属性，CSS 生成回执，不改消息文本、复制、点击和宿主的 React 子节点。
-  function markReceipts(root, turn, { keys, nextRows, queueRows }, zh, feedback) {
+  const presenters = new WeakMap()
+  function markReceipts(root, sessionId, turn, { keys, nextRows, queueRows }, zh, feedback) {
     const owned = new Set()
+    presenters.set(root, owned)
     const attribute = 'data-dsh-receipt'
     let stage
     const localRows = query => [...root.querySelectorAll(query)].filter(row =>
       row.closest('[data-conversation-content]') === root)
+    const runningLine = '[data-chat-running]:not([data-holding]):not([aria-hidden="true"])'
     function refresh() {
-      // 在官方运行行追加一个阶段，不新建第二条状态栏。未找到唯一可用节点就跳过。
-      const lines = feedback.hint ? localRows('[data-chat-running]:not([data-holding]):not([aria-hidden="true"]) > span:last-child') : []
-      const target = lines.length === 1 ? lines[0] : null
+      if (presenters.get(root) !== owned) return
+      // 只有本会话的原生运行行还在时才续用回执。原生视图先结束或重用 DOM 时也清掉旧状态。
+      const lines = root.dataset.conversationSession === sessionId ? localRows(runningLine) : []
+      const closed = localRows('[data-chat-flow-kind="turn-tail"][data-chat-turn]')
+        .some(row => row.dataset.chatTurn === String(turn))
+      const live = lines.length === 1 && !closed
+      const target = live && feedback.hint ? lines[0].querySelector(':scope > span:last-child') : null
       if (stage && stage !== target) stage.removeAttribute('data-dsh-stage')
       stage = target
+      for (const row of localRows('[data-dsh-stage]')) if (row !== stage) row.removeAttribute('data-dsh-stage')
       if (stage?.getAttribute('data-dsh-stage') !== feedback.hint) stage?.setAttribute('data-dsh-stage', feedback.hint)
       const desired = new Map()
       // 队列和待纳入行没有暴露消息 ID。仅在整组均为本人且数量吻合时
@@ -208,14 +230,17 @@ export function client(require, recoveredTurns, createTrace, version) {
         const rows = localRows(query)
         if (rows.length === count) for (const row of rows) desired.set(row, label)
       }
-      group(queueRows, '[data-queue-dock] ul > li:not([data-submission-echo])', zh ? '已排队' : 'Queued')
-      group(nextRows, '[data-pending-steering]:not([data-submission-echo])', feedback.receipt)
-      if (keys.size) for (const row of localRows('[data-chat-flow-kind="steering"][data-chat-node-key]')) {
+      if (live) {
+        group(queueRows, '[data-queue-dock] ul > li:not([data-submission-echo])', zh ? '已排队' : 'Queued')
+        group(nextRows, '[data-pending-steering]:not([data-submission-echo])', feedback.receipt)
+      }
+      if (live && keys.size) for (const row of localRows('[data-chat-node-key]:is([data-chat-flow-kind="steering"],[data-chat-flow-kind="user"],[data-chat-flow-kind="turn-trigger"])')) {
         if (row.dataset.chatTurn === String(turn) && keys.has(row.dataset.chatNodeKey)) {
           desired.set(row, zh ? '已纳入本轮' : 'Included in this turn')
         }
       }
-      for (const row of owned) if (!desired.has(row)) {
+      // 原生列表更新时可能替换带有旧属性的行，清理以会话范围为准，也覆盖新节点。
+      for (const row of new Set([...owned, ...localRows('[' + attribute + ']')])) if (!desired.has(row)) {
         row.removeAttribute(attribute)
         owned.delete(row)
       }
@@ -227,7 +252,7 @@ export function client(require, recoveredTurns, createTrace, version) {
     refresh()
     // 原生列表可折叠、分页或在插槽提交后挂载。避免跟随每个文本增量扫描界面。
     let frame
-    const relevant = '[data-chat-running],[data-queue-dock],[data-pending-steering],[data-chat-flow-kind="steering"]'
+    const relevant = '[data-chat-running],[data-queue-dock],[data-pending-steering],[data-chat-flow-kind]:is([data-chat-node-key],[data-chat-turn])'
     const touchesRows = node => node.nodeType === 1 && (node.matches(relevant) ||
       node.hasAttribute(attribute) || node.querySelector(relevant))
     const observer = new MutationObserver(records => {
@@ -238,12 +263,16 @@ export function client(require, recoveredTurns, createTrace, version) {
     })
     observer.observe(root, { childList: true, subtree: true, attributes: true,
       attributeFilter: ['data-chat-node-key', 'data-chat-turn', 'data-chat-flow-kind', 'data-queue-dock',
-        'data-pending-steering', 'data-submission-echo', 'data-chat-running', 'data-holding'] })
+        'data-pending-steering', 'data-submission-echo', 'data-chat-running', 'data-holding', 'data-conversation-session', 'aria-hidden'] })
     return () => {
       if (frame !== undefined) cancelAnimationFrame(frame)
       observer.disconnect()
+      // 被复用的会话容器可能已换了装饰器，旧实例不能擦除新实例的状态。
+      if (presenters.get(root) !== owned) return
+      presenters.delete(root)
       if (stage) stage.removeAttribute('data-dsh-stage')
-      for (const row of owned) row.removeAttribute(attribute)
+      for (const row of localRows('[data-dsh-stage]')) row.removeAttribute('data-dsh-stage')
+      for (const row of new Set([...owned, ...localRows('[' + attribute + ']')])) row.removeAttribute(attribute)
     }
   }
 
@@ -257,7 +286,7 @@ export function client(require, recoveredTurns, createTrace, version) {
     [data-pending-steering][data-dsh-receipt]::after {
       color:var(--dsw-alias-label-secondary,currentColor);margin-top:2px;max-width:100%;overflow-wrap:anywhere
     }
-    [data-dsh-receipt]::after {
+    [data-conversation-content]:has([data-chat-running]:not([data-holding]):not([aria-hidden="true"])) [data-dsh-receipt]::after {
       content:attr(data-dsh-receipt);display:block;flex:none;text-align:right;
       align-self:flex-end;color:var(--dsw-alias-label-secondary,currentColor);
       font-size:12px;line-height:18px;user-select:none;pointer-events:none
@@ -275,20 +304,52 @@ export function client(require, recoveredTurns, createTrace, version) {
     const zh = (document.documentElement.lang || navigator.language).startsWith('zh')
     const pending = usePending(state => state.has(sessionId))
     const previous = useRef()
+    const tracked = useRef()
+    const currentTurn = useChat(s => s.timeline.turnOrder.at(-1))
+    const closed = useChat(s => {
+      const latest = s.timeline.turns.get(s.timeline.turnOrder.at(-1))
+      return !latest?.start || Boolean(latest.end) || latest.status === 'closed'
+    })
+    // Chat 的节点索引是稳定的活对象。订阅官方本轮按类型的发布，空文本或同 key 更新也会重算。
+    useLayoutEffect(() => {
+      if (closed || typeof chat.nodes.turnDataSource !== 'function') return
+      let frame
+      const changed = () => {
+        if (frame === undefined) frame = requestAnimationFrame(() => { frame = undefined; refresh(n => n + 1) })
+      }
+      const stop = ['user', 'turn-trigger', 'steering', 'tool-call', 'assistant-step', 'assistant']
+        .map(kind => chat.nodes.turnDataSource(currentTurn, kind).subscribe(changed))
+      changed()
+      return () => {
+        for (const unsubscribe of stop) unsubscribe()
+        if (frame !== undefined) cancelAnimationFrame(frame)
+      }
+    }, [sessionId, currentTurn, closed, chat.nodes])
     const now = Date.now()
-    const plan = receiptState(chat, inbox, now)
+    const prior = tracked.current?.sessionId === sessionId ? tracked.current : undefined
+    const plan = closed ? undefined : receiptState(chat, inbox, now, prior)
     const feedback = waitState(chat, plan, previous.current, now, zh, pending)
-    useLayoutEffect(() => { previous.current = feedback })
+    useLayoutEffect(() => {
+      previous.current = feedback
+      if (!plan) {
+        tracked.current = undefined
+        return
+      }
+      const ids = new Set(prior?.turn === currentTurn ? prior.ids : [])
+      for (const id of plan.steeredIds) ids.add(id)
+      while (ids.size > 64) ids.delete(ids.values().next().value)
+      tracked.current = { sessionId, turn: currentTurn, ids }
+    })
     const turn = feedback?.turn
     const active = plan && (plan.nextRows || plan.queueRows || plan.keys.size || feedback.hint)
     const signature = active && JSON.stringify([plan.nextRows, plan.queueRows, feedback.receipt, feedback.hint, ...plan.keys])
     useLayoutEffect(() => {
       const root = anchor.current?.closest('[data-conversation-content]')
-      if (active && root?.dataset.conversationSession === sessionId) return markReceipts(root, turn, plan, zh, feedback)
+      if (active && root?.dataset.conversationSession === sessionId) return markReceipts(root, sessionId, turn, plan, zh, feedback)
     }, [sessionId, turn, signature, zh])
-    const expires = plan?.expires ?? feedback?.due
+    const expires = Math.min(plan?.expires ?? Infinity, feedback?.due ?? Infinity)
     useEffect(() => {
-      if (!expires) return
+      if (!Number.isFinite(expires)) return
       const timer = setTimeout(() => refresh(n => n + 1), Math.max(0, expires - Date.now()))
       return () => clearTimeout(timer)
     }, [expires])

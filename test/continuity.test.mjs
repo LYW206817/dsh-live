@@ -20,7 +20,7 @@ test('工具等待、准备、正文断流与恢复期间保留回执，不创�
       status, blocks: [{ kind: 'text', text: 'PRIVATE' }] } })),
   ]) {
     assert.deepEqual(receiptState(state([steer, node]), {}, 2300),
-      { keys: new Set(['1']), expires: 10000, nextRows: 0, queueRows: 0 })
+      { keys: new Set(['1']), expires: 10000, steeredIds: [], nextRows: 0, queueRows: 0 })
     assert.equal(receiptState(state([node]), {}, 30000).expires, undefined)
   }
 })
