@@ -19,6 +19,7 @@ assert.ok(['dsh-acp-stream', 'dsh-desktop-progress'].includes(manifest.name), 'u
 const desktop = manifest.name === 'dsh-desktop-progress'
 const source = name => readFileSync(new URL('../' + name, import.meta.url))
 const expected = JSON.parse(source('package.json'))
+const desktopSource = 'packages/dsh-desktop-progress/'
 assert.equal(manifest.version, expected.version)
 const common = ['CHANGELOG.md', 'LICENSE', 'README.md', 'README.zh-CN.md', 'package.json',
   'docs/README.md', 'docs/images/waiting.png', 'docs/images/steered.png', 'docs/images/included.png']
@@ -31,9 +32,11 @@ assert.deepEqual(files.sort(), allowed.sort())
 for (const name of files) {
   const bytes = extract(name)
   if (desktop && name === manifestPath) {
+    assert.ok(bytes.equals(source(desktopSource + 'package.json')), 'Desktop manifest differs from the catalog source')
     assert.equal(manifest.type, 'module')
     assert.equal(manifest.license, expected.license)
-    assert.deepEqual(manifest.engines, expected.engines)
+    assert.deepEqual(manifest.engines, { node: expected.engines.node, dsh: '0.4.0-rc.2' })
+    assert.deepEqual(manifest.os, ['win32'])
     assert.deepEqual(manifest.exports, { '.': './desktop-entry.mjs', './client': './client.js', './package.json': './package.json' })
     assert.deepEqual(manifest.dsh, { bundle: { patch: './desktop.patch.yml' },
       client: { platform: 'web', inject: ['@deepseek-ai/dsh-client-ui-chat'] } })
@@ -42,6 +45,8 @@ for (const name of files) {
     'unexpected Desktop runtime fields')
   } else if (desktop && name === 'package/client.js') {
     assert.equal(bytes.toString(), browserSource)
+  } else if (desktop && name === 'package/desktop.patch.yml') {
+    assert.ok(bytes.equals(source(desktopSource + 'desktop.patch.yml')), 'Desktop patch differs from source')
   } else {
     assert.ok(bytes.equals(source(name.slice(8))), 'content differs from source in ' + name)
   }

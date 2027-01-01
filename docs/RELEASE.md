@@ -6,7 +6,7 @@ A single reviewed commit should identify the source, both archives and the suppo
 
 1. Record the commit and version, and review the CLI and Desktop support matrix. Confirm that the candidate's Git tag, when authorized, resolves to the same commit.
 2. In a clean export of that commit, build and check both bundles. From the directory containing only the two candidate archives, generate a standard checksum file with `sha256sum *.tgz > SHA256SUMS` and verify it with `sha256sum -c SHA256SUMS`. Each line contains its digest, two spaces and the exact archive filename.
-3. Install and remove the exact ACP candidate in a throwaway profile. Verify Desktop install, upgrade and rollback in a separate profile. Check the candidate against the support matrix and document pending platforms.
+3. Install and remove the exact ACP candidate in a throwaway profile. Verify Desktop installation through its plugin manager, restart, adaptive mode and uninstall in a separate profile. Verify Desktop upgrade and rollback in an isolated profile. Check each candidate against the support matrix and document pending platforms.
 4. Review the tracked tree, history and build outputs for sensitive material. Confirm a working private reporting channel before announcing a public release. If distributing via GitHub, attach both checked archives and the checksums to the authorized release for this version.
 
 ```sh
@@ -18,3 +18,5 @@ node test/check-package.mjs ./dsh-acp-stream-0.9.2.tgz
 ```
 
 Run the repository scan in the Git checkout. The build and archive checks also work in a clean source export. Current verification records and pending hosts are described in the [English guide](../README.md) and [中文指南](../README.zh-CN.md).
+
+For the Awesome DSH Plugins Desktop listing, use the `packages/dsh-desktop-progress` subdirectory and the Desktop `.tgz` attached to the fixed version tag. The catalog reads the hosted subpackage manifest at that tag. Verify that it matches the manifest inside the archive before submitting the entry. [Community contribution guide](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/blob/main/contributing.md)

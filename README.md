@@ -28,11 +28,24 @@ The first command produces `dsh-desktop-progress-0.9.2.tgz` and the second produ
 
 ## Separate Desktop plugin
 
-Desktop uses **dsh-desktop-progress**. The two bundles ship independently and default to **native** narration. Use only the matching bundle in each profile. The verified Desktop target is the official Windows rc.2 build. Windows rc.1 Electron remains pending end-to-end verification. Linux and macOS Desktop are also pending. Compatibility checks use each known host build, with native behavior for a loadable but unrecognized combination.
+Desktop uses **dsh-desktop-progress**. Its [package manifest](./packages/dsh-desktop-progress/package.json) targets Windows and DSH `0.4.0-rc.2`. Both bundles default to **native** narration. Install the matching bundle in each profile. The Desktop runtime checks the host build and keeps native behavior if a loadable combination fails that check.
 
 In adaptive mode the official input dock shows the plugin version and a success label for up to 8 seconds when it first becomes visible. Hover for the verified DSH version. A failed host check keeps a fallback warning in the dock. Native mode is silent. If DSH skips the plugin before loading or the input dock is unavailable, no badge can appear. ACP logs a compatibility warning on fallback without inserting messages into the conversation.
 
 ### Install on Windows Desktop rc.2
+
+1. In Desktop, confirm that About reports DSH `0.4.0-rc.2`. Go to **Plugins → Add plugin**, enter the absolute path of the built `dsh-desktop-progress-0.9.2.tgz`, then choose **Enable now**. Quit and reopen Desktop.
+2. To turn on adaptive mode, quit Desktop and add this override to the active `desktop` profile's `cordis.patch.yml`. Use the `profiles/desktop` directory under `DSH_HOME`, or under `%USERPROFILE%\.dsh` when `DSH_HOME` is unset. If the file contains `[]`, replace it with the override.
+
+```yaml
+- id: dsh-desktop-progress
+  config:
+    mode: adaptive
+```
+
+3. Reopen Desktop and start a new chat. The input area briefly shows `0.9.2` and the adaptive status. To remove the plugin, use **Uninstall** in Plugins and remove the override if you added it. Reopen Desktop to confirm it was removed.
+
+#### Manual profile installation
 
 1. Build the desktop tarball. In the app, confirm that About reports DSH `0.4.0-rc.2`, then quit Desktop before editing the profile.
 2. Locate the profile Desktop actually runs. If its launch environment sets `DSH_HOME`, open that directory. Otherwise on Windows open the `.dsh` folder under `%USERPROFILE%`. Open `profiles` and then `desktop`. Confirm that you found the active profile and its `cordis.patch.yml`. Leave Electron's separate app-data settings alone. Save a local copy of the patch. Keep profile contents private.
@@ -50,7 +63,7 @@ In adaptive mode the official input dock shows the plugin version and a success 
 
 To upgrade from 0.9.0, keep both versioned directories and change only the existing entry path while Desktop is stopped. Keep one entry per ID and preserve its mode and other settings. Restart and check the reported version. To roll back, restore the last working entry path and restart again. To disable adaptive mode set `mode: native`. To uninstall, remove only this plugin's entry and restart. Keep profile configuration and session files. If Desktop fails to start, remove the new entry or restore the saved patch if no other settings have changed.
 
-The steps above cover the verified manual installation. Desktop plugin-manager installation is unverified. Electron owns the Desktop profile, so keep the CLI profile initializer for ACP. The optional compact and final-reply display settings are controlled by Desktop.
+Use a single installation method per profile. Electron owns the Desktop profile. The optional compact and final-reply display settings are controlled by Desktop.
 
 Adaptive Desktop keeps DSH’s progress guidance intact. When the official Timeline planning section is active, DSH owns planning and reminders. The plugin adds no extra narration instructions. Otherwise an optional reminder can be offered at a natural step after a long pause or potential blocker. There is no required reply, tone or script. Custom sections, guest sessions and background work are left alone.
 

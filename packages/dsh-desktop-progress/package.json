@@ -1,0 +1,26 @@
+{
+  "name": "dsh-desktop-progress",
+  "version": "0.9.2",
+  "description": "Optional adaptive progress for DeepSeek Harness Desktop",
+  "type": "module",
+  "license": "MIT",
+  "os": ["win32"],
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "0.4.0-rc.2"
+  },
+  "exports": {
+    ".": "./desktop-entry.mjs",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./desktop.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": ["@deepseek-ai/dsh-client-ui-chat"]
+    }
+  }
+}
